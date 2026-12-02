@@ -1,0 +1,192 @@
+"""Adding a tap, and fetching its key again."""
+
+from __future__ import annotations
+
+import asyncio
+
+from homeassistant.config_entries import SOURCE_BLUETOOTH, SOURCE_USER
+from homeassistant.const import CONF_ADDRESS
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from pytest_homeassistant.components.bluetooth import inject_bluetooth_service_info_bleak
+
+from .conftest import ADDRESS, APPLIANCE_ID, mock_cloud, service_info
+
+LOGIN = {"email": "someone@example.com", "password": "secret"}
+
+
+async def discovered_flow(hass: HomeAssistant) -> dict:
+    """Return the flow of a tap that Home Assistant's Bluetooth stack saw.
+
+    Home Assistant starts it by itself, through the matcher in the manifest, but
+    not always before the test gets here; then the test starts it the same way.
+    """
+    flows: list = []
+    for _ in range(100):  # the discovery runs as a background task, which async_block_till_done does not wait for
+        await hass.async_block_till_done()
+        if flows := hass.config_entries.flow.async_progress_by_handler("grohe_blue"):
+            break
+        await asyncio.sleep(0.01)
+    if not flows:
+        return dict(
+            await hass.config_entries.flow.async_init(
+                "grohe_blue", context={"source": SOURCE_BLUETOOTH}, data=service_info()
+            )
+        )
+    assert len(flows) == 1 and flows[0]["context"]["source"] == SOURCE_BLUETOOTH
+    return dict(flows[0])
+
+
+async def test_add_a_tap_found_by_bluetooth(hass: HomeAssistant, tap, in_reach, aioclient_mock) -> None:
+    from fake_tap import KEY, USER_ID
+
+    mock_cloud(aioclient_mock)
+    flow = await discovered_flow(hass)
+    assert flow["step_id"] == "bluetooth_confirm"
+    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {})
+    assert result["step_id"] == "cloud"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Kitchen tap"
+    assert result["data"] == {
+        CONF_ADDRESS: ADDRESS,
+        "user_id": USER_ID,
+        "preshared_key": KEY,
+        "appliance_id": APPLIANCE_ID,
+    }
+    assert result["result"].unique_id == ADDRESS
+    # The password went to the login form only, and the key was checked on the tap with a stop.
+    assert all("secret" not in repr(value) for value in result["data"].values())
+    assert tap.received and tap.received[0].split(":")[2:4] == ["0", "0"]
+    form_post = [call for call in aioclient_mock.mock_calls if call[0].lower() == "post"]
+    assert form_post[0][2] == {"username": "someone@example.com", "password": "secret"}
+
+
+async def test_add_a_tap_from_the_list(hass: HomeAssistant, tap, in_reach, aioclient_mock) -> None:
+    mock_cloud(aioclient_mock)
+    # The list is open while the discovery that Home Assistant started still waits for a confirmation.
+    result = await hass.config_entries.flow.async_init("grohe_blue", context={"source": SOURCE_USER})
+    assert result["step_id"] == "user"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_ADDRESS: ADDRESS})
+    assert result["step_id"] == "cloud"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+async def test_no_tap_in_reach(hass: HomeAssistant, enable_bluetooth) -> None:
+    result = await hass.config_entries.flow.async_init("grohe_blue", context={"source": SOURCE_USER})
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "no_devices_found"
+
+
+async def test_other_devices_are_not_offered(hass: HomeAssistant, enable_bluetooth) -> None:
+    inject_bluetooth_service_info_bleak(hass, service_info("AA:BB:CC:DD:EE:99", "Other", uuids=[]))
+    await hass.async_block_till_done()
+    result = await hass.config_entries.flow.async_init("grohe_blue", context={"source": SOURCE_USER})
+    assert result["reason"] == "no_devices_found"
+
+
+async def test_a_tap_that_is_set_up_is_not_offered_again(hass: HomeAssistant, entry, in_reach) -> None:
+    result = await hass.config_entries.flow.async_init(
+        "grohe_blue", context={"source": SOURCE_BLUETOOTH}, data=service_info()
+    )
+    assert result["reason"] == "already_configured"
+    result = await hass.config_entries.flow.async_init("grohe_blue", context={"source": SOURCE_USER})
+    assert result["reason"] == "no_devices_found"
+
+
+async def start_at_login(hass: HomeAssistant) -> str:
+    result = await hass.config_entries.flow.async_configure((await discovered_flow(hass))["flow_id"], {})
+    return result["flow_id"]
+
+
+async def test_a_wrong_password(hass: HomeAssistant, tap, in_reach, aioclient_mock) -> None:
+    mock_cloud(aioclient_mock, login_status=200)
+    flow_id = await start_at_login(hass)
+    result = await hass.config_entries.flow.async_configure(flow_id, LOGIN)
+    assert result["errors"] == {"base": "invalid_auth"} and tap.received == []
+
+
+async def test_the_cloud_out_of_reach(hass: HomeAssistant, tap, in_reach, aioclient_mock) -> None:
+    mock_cloud(aioclient_mock, dashboard_status=503)
+    flow_id = await start_at_login(hass)
+    result = await hass.config_entries.flow.async_configure(flow_id, LOGIN)
+    assert result["errors"] == {"base": "cloud_unreachable"}
+
+
+async def test_an_account_without_a_blue(hass: HomeAssistant, tap, in_reach, aioclient_mock) -> None:
+    mock_cloud(aioclient_mock, appliances=[])
+    flow_id = await start_at_login(hass)
+    result = await hass.config_entries.flow.async_configure(flow_id, LOGIN)
+    assert result["errors"] == {"base": "no_appliances"}
+
+
+async def test_the_key_is_checked_on_the_tap(hass: HomeAssistant, tap, in_reach, aioclient_mock) -> None:
+    tap.key = b"another key"
+    mock_cloud(aioclient_mock)
+    flow_id = await start_at_login(hass)
+    result = await hass.config_entries.flow.async_configure(flow_id, LOGIN)
+    assert result["step_id"] == "appliance" and result["errors"] == {"base": "invalid_key"}
+
+
+async def test_the_grohe_app_holds_the_connection(hass: HomeAssistant, tap, in_reach, aioclient_mock) -> None:
+    tap.refuse_connect = True
+    mock_cloud(aioclient_mock)
+    flow_id = await start_at_login(hass)
+    result = await hass.config_entries.flow.async_configure(flow_id, LOGIN)
+    assert result["errors"] == {"base": "cannot_connect"}
+    # Once the app lets go, trying again works.
+    tap.refuse_connect = False
+    result = await hass.config_entries.flow.async_configure(flow_id, {"appliance": "0"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+async def test_an_account_with_two_blues_lets_you_choose(hass: HomeAssistant, tap, in_reach, aioclient_mock) -> None:
+    from fake_tap import KEY
+
+    other = {"appliance_id": "office", "name": "Office tap", "presharedkey": "b3RoZXI="}
+    mine = {"appliance_id": APPLIANCE_ID, "name": "Kitchen tap", "presharedkey": KEY}
+    mock_cloud(aioclient_mock, appliances=[other, mine])
+    flow_id = await start_at_login(hass)
+    result = await hass.config_entries.flow.async_configure(flow_id, LOGIN)
+    assert result["step_id"] == "appliance" and not result["errors"]
+    result = await hass.config_entries.flow.async_configure(flow_id, {"appliance": "0"})
+    assert result["errors"] == {"base": "invalid_key"}
+    result = await hass.config_entries.flow.async_configure(flow_id, {"appliance": "1"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY and result["title"] == "Kitchen tap"
+
+
+async def test_refetch_the_key(hass: HomeAssistant, setup, tap, aioclient_mock) -> None:
+    entry = await setup()
+    # The tap was paired again: it has a new key, which the cloud now returns.
+    tap.key = b"new key"
+    import base64
+
+    new_key = base64.b64encode(b"new key").decode()
+    mock_cloud(
+        aioclient_mock, appliances=[{"appliance_id": APPLIANCE_ID, "name": "Kitchen tap", "presharedkey": new_key}]
+    )
+    result = await entry.start_reconfigure_flow(hass)
+    assert result["step_id"] == "cloud"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "key_refetched"
+    assert entry.data["preshared_key"] == new_key
+    await hass.async_block_till_done()
+    await hass.services.async_call("button", "press", {"entity_id": "button.kitchen_stop"}, blocking=True)
+    assert hass.states.get("sensor.kitchen_last_result").state == "success"
+
+
+async def test_reauth_after_a_refused_key(hass: HomeAssistant, setup, tap, aioclient_mock) -> None:
+    import base64
+
+    entry = await setup()
+    tap.key = b"new key"
+    new_key = base64.b64encode(b"new key").decode()
+    mock_cloud(
+        aioclient_mock, appliances=[{"appliance_id": APPLIANCE_ID, "name": "Kitchen tap", "presharedkey": new_key}]
+    )
+    result = await entry.start_reauth_flow(hass)
+    assert result["step_id"] == "reauth_confirm"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "reauth_successful"
+    assert entry.data["preshared_key"] == new_key

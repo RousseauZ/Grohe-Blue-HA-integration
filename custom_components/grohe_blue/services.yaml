@@ -1,0 +1,36 @@
+dispense:
+  fields:
+    device_id:
+      required: false
+      selector:
+        device:
+          integration: grohe_blue
+    amount_ml:
+      required: true
+      example: 500
+      default: 500
+      selector:
+        number:
+          min: 100
+          max: 2000
+          step: 10
+          unit_of_measurement: ml
+    water_type:
+      required: true
+      example: sparkling
+      default: still
+      selector:
+        select:
+          translation_key: water_type
+          options:
+            - still
+            - medium
+            - sparkling
+
+stop:
+  fields:
+    device_id:
+      required: false
+      selector:
+        device:
+          integration: grohe_blue

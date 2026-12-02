@@ -1,0 +1,53 @@
+{
+  "entity": {
+    "button": {
+      "dispense_still": {
+        "default": "mdi:cup-water"
+      },
+      "dispense_medium": {
+        "default": "mdi:water-outline"
+      },
+      "dispense_sparkling": {
+        "default": "mdi:shimmer"
+      },
+      "stop": {
+        "default": "mdi:water-off"
+      }
+    },
+    "number": {
+      "amount": {
+        "default": "mdi:cup-outline"
+      }
+    },
+    "sensor": {
+      "last_result": {
+        "default": "mdi:message-reply-text-outline",
+        "state": {
+          "success": "mdi:check-circle-outline",
+          "invalid_hmac": "mdi:key-alert-outline",
+          "timestamp_expired": "mdi:clock-alert-outline",
+          "not_found": "mdi:bluetooth-off",
+          "connect_failed": "mdi:bluetooth-off",
+          "connection_lost": "mdi:bluetooth-off"
+        }
+      }
+    },
+    "binary_sensor": {
+      "connected": {
+        "default": "mdi:bluetooth",
+        "state": {
+          "on": "mdi:bluetooth-connect",
+          "off": "mdi:bluetooth"
+        }
+      }
+    }
+  },
+  "services": {
+    "dispense": {
+      "service": "mdi:cup-water"
+    },
+    "stop": {
+      "service": "mdi:water-off"
+    }
+  }
+}

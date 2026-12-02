@@ -1,0 +1,194 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Add a Grohe Blue Home",
+        "description": "Choose the tap. Only taps that a Bluetooth adapter or ESPHome Bluetooth proxy of Home Assistant can see are listed.",
+        "data": {
+          "address": "Tap"
+        }
+      },
+      "bluetooth_confirm": {
+        "description": "{name} was found over Bluetooth. Add it to Home Assistant? The next step asks for your Grohe account once, to fetch the key of the tap."
+      },
+      "cloud": {
+        "title": "Fetch the key of the tap",
+        "description": "The tap only accepts commands that are signed with a key from the Grohe cloud. Log in with your Grohe account once to fetch it. Home Assistant stores the key and your user id, but not your password, and does not contact the cloud again. Close the Grohe app on your phone first: the tap takes one Bluetooth connection at a time, and the key is checked on the tap.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        }
+      },
+      "appliance": {
+        "title": "Choose the appliance",
+        "description": "Your Grohe account has more than one appliance with a key. Choose the one that is {name}. The key is checked on the tap before it is saved.",
+        "data": {
+          "appliance": "Appliance"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Fetch the key again",
+        "description": "The tap no longer accepts the stored key. This happens when it was paired again in the Grohe app. Log in with your Grohe account once more to fetch the new key."
+      }
+    },
+    "error": {
+      "invalid_auth": "The Grohe cloud did not accept the email and password.",
+      "cloud_unreachable": "The Grohe cloud could not be reached. Check the internet connection of Home Assistant; the tap itself needs none.",
+      "cloud_unexpected": "The Grohe cloud answered something unexpected. Log in once in the Grohe app, then try again.",
+      "no_appliances": "This Grohe account has no appliance with a Bluetooth key. Add the Grohe Blue Home to the account in the Grohe app first.",
+      "invalid_key": "The tap refused the key of this appliance. Choose another appliance, or check that the tap belongs to this Grohe account.",
+      "timestamp_expired": "The tap refused the command because its time is off. Check that the clock of Home Assistant is correct.",
+      "not_found": "No Bluetooth adapter or proxy sees the tap right now. Move a proxy closer, then try again.",
+      "cannot_connect": "The tap did not accept a connection. Close the Grohe app on your phone: the tap takes one connection at a time. Then try again.",
+      "no_response": "The tap did not answer. Try again."
+    },
+    "abort": {
+      "already_configured": "This tap is already set up.",
+      "no_devices_found": "No Grohe Blue Home is in reach of a Bluetooth adapter or proxy of Home Assistant.",
+      "not_supported": "This device is not a Grohe Blue Home.",
+      "reauth_successful": "The new key works. The tap is ready again.",
+      "key_refetched": "The key was fetched again and works on the tap."
+    }
+  },
+  "entity": {
+    "button": {
+      "dispense_still": {
+        "name": "Dispense still"
+      },
+      "dispense_medium": {
+        "name": "Dispense medium"
+      },
+      "dispense_sparkling": {
+        "name": "Dispense sparkling"
+      },
+      "stop": {
+        "name": "Stop"
+      }
+    },
+    "number": {
+      "amount": {
+        "name": "Amount"
+      }
+    },
+    "sensor": {
+      "last_result": {
+        "name": "Last result",
+        "state": {
+          "success": "Success",
+          "invalid_hmac": "Key refused",
+          "timestamp_expired": "Time refused",
+          "guest_mode_disabled": "Guest mode off",
+          "appliance_internal_error": "Appliance error",
+          "unknown_code": "Unknown answer",
+          "not_found": "Not in reach",
+          "connect_failed": "Connection refused",
+          "connection_lost": "Connection lost",
+          "no_response": "No answer"
+        },
+        "state_attributes": {
+          "command": {
+            "name": "Command"
+          },
+          "amount_ml": {
+            "name": "Amount"
+          },
+          "water_type": {
+            "name": "Water type"
+          },
+          "code": {
+            "name": "Response code"
+          },
+          "at": {
+            "name": "Time"
+          }
+        }
+      }
+    },
+    "binary_sensor": {
+      "connected": {
+        "name": "Connected"
+      }
+    }
+  },
+  "exceptions": {
+    "amount_out_of_range": {
+      "message": "{amount} ml is outside what the tap pours: {min} to {max} ml."
+    },
+    "not_found": {
+      "message": "No Bluetooth adapter or proxy sees the tap right now."
+    },
+    "connect_failed": {
+      "message": "The tap did not accept a connection. Is the Grohe app connected to it? The tap takes one connection at a time."
+    },
+    "connection_lost": {
+      "message": "The connection to the tap broke before it answered."
+    },
+    "no_response": {
+      "message": "The tap did not answer the command."
+    },
+    "invalid_hmac": {
+      "message": "The tap refused the key. Fetch the key again: Home Assistant shows a repair for it."
+    },
+    "timestamp_expired": {
+      "message": "The tap refused the command because its time is off. Check the clock of Home Assistant."
+    },
+    "guest_mode_disabled": {
+      "message": "The tap refused the command: guest mode is off."
+    },
+    "appliance_internal_error": {
+      "message": "The tap reported an internal error."
+    },
+    "unknown_code": {
+      "message": "The tap answered with an unknown code: {code}."
+    },
+    "unknown_device": {
+      "message": "That device is not a loaded Grohe Blue tap."
+    },
+    "choose_device": {
+      "message": "More than one Grohe Blue tap is set up. Choose the device."
+    },
+    "no_tap": {
+      "message": "No Grohe Blue tap is set up and loaded."
+    }
+  },
+  "selector": {
+    "water_type": {
+      "options": {
+        "still": "Still",
+        "medium": "Medium",
+        "sparkling": "Sparkling"
+      }
+    }
+  },
+  "services": {
+    "dispense": {
+      "name": "Dispense",
+      "description": "Pours an amount of still, medium or sparkling water.",
+      "fields": {
+        "device_id": {
+          "name": "Tap",
+          "description": "The tap to pour from. Needed only when more than one is set up."
+        },
+        "amount_ml": {
+          "name": "Amount",
+          "description": "How much to pour, in millilitres."
+        },
+        "water_type": {
+          "name": "Water type",
+          "description": "Still, medium or sparkling."
+        }
+      }
+    },
+    "stop": {
+      "name": "Stop",
+      "description": "Stops pouring.",
+      "fields": {
+        "device_id": {
+          "name": "Tap",
+          "description": "The tap to stop. Needed only when more than one is set up."
+        }
+      }
+    }
+  }
+}
