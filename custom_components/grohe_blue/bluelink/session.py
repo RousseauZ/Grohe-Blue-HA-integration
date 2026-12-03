@@ -182,7 +182,7 @@ class Session:
         self._disconnect_at: float | None = None  # loop time
         self._disconnect_timer: asyncio.TimerHandle | None = None
         self._tasks: set[asyncio.Task[Any]] = set()
-        # Disconnects under way; the next connect waits for them (see _let_go).
+        # Disconnects under way; the next connect and a release wait for them (see _until_let_go).
         self._letting_go: set[asyncio.Task[Any]] = set()
         self._closed = False
 
@@ -215,9 +215,14 @@ class Session:
         return await self._command("stop", lambda timestamp: build_stop(self.credentials, timestamp), None)
 
     async def release(self) -> None:
-        """Disconnect now, for instance so that the Grohe app or a check of a new key can connect."""
+        """Disconnect now, for instance so that the Grohe app or a check of a new key can connect.
+
+        Returns once the session holds no connection to the tap: one given up earlier, and still on its way
+        out, is gone by then too.
+        """
         async with self._lock:
             await self._disconnect()
+            await self._until_let_go()
 
     async def close(self) -> None:
         """Disconnect, and send nothing more: not even a command that is already waiting."""
@@ -383,9 +388,7 @@ class Session:
         started = time.monotonic()
         try:
             async with asyncio.timeout(self.options.connect_timeout):
-                if self._letting_go:
-                    # The tap takes one connection at a time: the session's own last one has to go first.
-                    await asyncio.wait(set(self._letting_go))
+                await self._until_let_go()
                 client = await self._open(device)
         except TRANSPORT_ERRORS as err:  # the TimeoutError of the limit above included
             self.counters.connect_failures += 1
@@ -524,12 +527,21 @@ class Session:
         """Disconnect a client in a task of the session's own, which a caller that goes away does not stop.
 
         Letting go takes a moment, and the tap takes one connection at a time: the
-        next connect waits for it (see _ensure_connected).
+        next connect, and a release, wait for it (see _until_let_go).
         """
         task = self._spawn(_quietly_disconnect(client))
         self._letting_go.add(task)
         task.add_done_callback(self._letting_go.discard)
         return task
+
+    async def _until_let_go(self) -> None:
+        """Wait until the connections the session gave up are gone: the tap takes one connection at a time.
+
+        A caller that goes away does not stop the disconnects (see _let_go). Nothing in a disconnect takes the
+        lock, so this may hold it.
+        """
+        if self._letting_go:
+            await asyncio.wait(set(self._letting_go))
 
     def _changed(self) -> None:
         if self.on_change is not None:

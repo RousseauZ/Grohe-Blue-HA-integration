@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import logging
 from typing import Any
 
@@ -11,9 +12,10 @@ from homeassistant.config_entries import SOURCE_BLUETOOTH, SOURCE_USER
 from homeassistant.const import CONF_ADDRESS
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import HomeAssistantError
 from pytest_homeassistant.components.bluetooth import inject_bluetooth_service_info_bleak
 
-from .conftest import ADDRESS, APPLIANCE_ID, mock_cloud, service_info
+from .conftest import ADDRESS, APPLIANCE_ID, FAST, mock_cloud, service_info
 
 LOGIN = {"email": "someone@example.com", "password": "secret"}
 
@@ -261,6 +263,35 @@ async def test_a_new_key_is_checked_while_the_integration_holds_the_tap(
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == {"reauth": "reauth_successful", "reconfigure": "key_refetched"}[source]
     # The check made a connection of its own, and its stop reached the tap.
+    assert tap.connects == 2 and tap.received[-1].split(":")[2:4] == ["0", "0"]
+    await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize("source", ["reauth", "reconfigure"])
+async def test_a_new_key_is_checked_once_a_connection_given_up_is_gone(
+    hass: HomeAssistant, setup, tap, aioclient_mock, monkeypatch: pytest.MonkeyPatch, source: str
+) -> None:
+    # A press that ran out of time while subscribing leaves its connection on its way out, which can take
+    # a moment (through a proxy, say). The check of the key waits until it is gone, instead of finding
+    # the tap still taken and reporting "cannot connect".
+    monkeypatch.setattr(
+        "custom_components.grohe_blue.coordinator.SESSION_OPTIONS", dataclasses.replace(FAST, connect_timeout=0.2)
+    )
+    entry = await setup()
+    tap.subscribe_delay, tap.disconnect_delay = 0.5, 0.3
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call("button", "press", {"entity_id": "button.kitchen_stop"}, blocking=True)
+    assert tap.client is not None and tap.client.is_connected  # still on its way out
+    tap.subscribe_delay = 0.0
+    mock_cloud(aioclient_mock)
+    if source == "reauth":
+        result = await entry.start_reauth_flow(hass)
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    else:
+        result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == {"reauth": "reauth_successful", "reconfigure": "key_refetched"}[source]
     assert tap.connects == 2 and tap.received[-1].split(":")[2:4] == ["0", "0"]
     await hass.async_block_till_done()
 

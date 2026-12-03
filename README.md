@@ -38,7 +38,7 @@ data:
 - **An error is an error.** A command that the tap refuses, or that does not reach it, raises an error in the UI or the automation, and the sensor "Last result" says what happened. A dispense that Home Assistant refuses itself (busy, or still pouring) raises an error too, but leaves "Last result" as it was, because nothing was sent. One exception comes from Home Assistant itself: it skips a press on a button that is unavailable, with only a warning in its log. An automation that must know whether water was poured should use the actions `grohe_blue.dispense` and `grohe_blue.stop`, which raise "not in reach" instead.
 - **Reachability.** The buttons are unavailable while no adapter or proxy sees the tap, unless Home Assistant is connected to it: a tap often stops advertising while connected, and the stop button must keep working during a pour.
 - **The clock matters.** Every command carries a timestamp, and the tap refuses one that is too old. If the clock of Home Assistant is off, the tap answers "time refused".
-- **A new key.** If the tap is paired again in the Grohe app, it gets a new key and refuses the stored one. Home Assistant then asks you to log in once more (a repair). You can also fetch the key yourself at any time: Settings → Devices and services → Grohe Blue → ⋮ → Reconfigure.
+- **A new key.** If the tap is paired again in the Grohe app, it gets a new key and refuses the stored one. Home Assistant then asks you to log in once more (a repair). You can also fetch the key yourself at any time: Settings → Devices and services → Grohe Blue → ⋮ → Reconfigure. The new key is checked on the tap as during setup: Home Assistant first lets go of its own connection to the tap, and checks once that connection is gone.
 
 ## Without the cloud
 

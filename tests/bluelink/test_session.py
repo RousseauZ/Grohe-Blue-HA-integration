@@ -535,6 +535,55 @@ async def test_a_command_that_goes_away_after_the_session_closed_does_not_stop_t
     assert tap.disconnects == 1 and tap.client is not None and not tap.client.is_connected
 
 
+async def give_up_a_connection(how: str) -> tuple[FakeTap, Session]:
+    """Leave a connection that the session gave up, still on its way out: letting go takes 0.2 s."""
+    if how == "cancelled_while_subscribing":
+        tap = FakeTap(subscribe_delay=0.05, disconnect_delay=0.2)
+        session = session_for(tap)
+        await cancel_after(0.01, session.stop())
+    elif how == "out_of_time_while_subscribing":
+        tap = FakeTap(subscribe_delay=0.5, disconnect_delay=0.2)
+        session = session_for(tap, connect_timeout=0.1)
+        with pytest.raises(ConnectError):
+            await session.stop()
+        tap.subscribe_delay = 0.0
+    elif how == "cancelled_while_stale_services_are_let_go":
+        tap = FakeTap(stale_cache=True, disconnect_delay=0.2)
+        session = session_for(tap)
+        await cancel_after(0.05, session.stop())
+    elif how == "cancelled_after_no_answer":
+        tap = FakeTap(answers=False, disconnect_delay=0.2)
+        session = session_for(tap, response_timeout=0.1)
+        await cancel_after(0.15, session.stop())
+        tap.answers = True
+    else:
+        raise ValueError(how)
+    assert tap.client is not None and tap.client.is_connected and not session.connected
+    return tap, session
+
+
+@pytest.mark.parametrize(
+    "how",
+    [
+        "cancelled_while_subscribing",
+        "out_of_time_while_subscribing",
+        "cancelled_while_stale_services_are_let_go",
+        "cancelled_after_no_answer",
+    ],
+)
+async def test_a_release_returns_once_a_connection_given_up_is_gone(how: str) -> None:
+    # The check of a new key connects with a session of its own right after the integration's session
+    # lets go (config_flow._async_check), and the tap takes one connection at a time.
+    tap, session = await give_up_a_connection(how)
+    await session.release()
+    assert tap.client is not None and not tap.client.is_connected
+    check = session_for(tap)
+    assert (await check.stop()).success
+    assert tap.connects == 2 and tap.disconnects == 1
+    await check.close()
+    await session.close()
+
+
 async def test_a_command_cancelled_while_connecting_leaves_no_connection_behind() -> None:
     tap = FakeTap(subscribe_delay=0.1)
     session = session_for(tap)
