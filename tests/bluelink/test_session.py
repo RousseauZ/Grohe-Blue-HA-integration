@@ -487,12 +487,52 @@ async def test_a_command_that_goes_away_while_waiting_does_not_stop_the_disconne
 async def test_a_command_that_goes_away_while_the_session_lets_go_does_not_stop_the_disconnect() -> None:
     tap = FakeTap(answers=False, disconnect_delay=0.2)
     session = session_for(tap, response_timeout=0.1)
+    changes: list[bool] = []
+    session.on_change = lambda: changes.append(session.connected)
     await cancel_after(0.15, session.stop())  # no answer within 0.1 s: the session lets go, which takes 0.2 s
     assert not session.connected
+    # Reported although the command went away: the "Connected" sensor goes off. The disconnect's own
+    # callback, when it comes, is ignored as news of an earlier connection.
+    assert changes == [True, False]
     tap.answers = True
     assert (await session.stop()).success  # waits for that disconnect, then connects
     assert tap.connects == 2 and tap.disconnects == 1
     await session.close()
+
+
+async def test_a_command_that_goes_away_while_stale_services_are_let_go_does_not_stop_the_disconnect() -> None:
+    tap = FakeTap(stale_cache=True, disconnect_delay=0.2)
+    session = session_for(tap)
+    await cancel_after(0.05, session.stop())  # the services are cleared; the disconnect after that takes 0.2 s
+    assert tap.cache_clears == 1 and tap.disconnects == 0
+    assert (await session.stop()).success  # waits for that disconnect, then connects
+    assert tap.connects == 2 and tap.disconnects == 1
+    await session.close()
+
+
+async def test_a_connect_limit_while_stale_services_are_let_go_does_not_stop_the_disconnect() -> None:
+    tap = FakeTap(stale_cache=True, disconnect_delay=0.5)
+    session = session_for(tap, connect_timeout=0.3)
+    with pytest.raises(ConnectError):
+        await session.stop()  # out of time while the connection with stale services is let go
+    assert (await session.stop()).success  # pressed again at once
+    assert tap.connects == 2 and tap.disconnects == 1
+    await session.close()
+
+
+async def test_a_command_that_goes_away_after_the_session_closed_does_not_stop_the_disconnect() -> None:
+    tap = FakeTap(connect_delay=0.05, disconnect_delay=0.2)
+    session = session_for(tap)
+    task = asyncio.create_task(session.stop())
+    await asyncio.sleep(0.01)  # connecting
+    closing = asyncio.create_task(session.close())
+    await asyncio.sleep(0.09)  # connected after the close: the session lets go, which takes 0.2 s
+    assert tap.connects == 1 and tap.disconnects == 0 and not task.done()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    await closing  # waits for that disconnect
+    assert tap.disconnects == 1 and tap.client is not None and not tap.client.is_connected
 
 
 async def test_a_command_cancelled_while_connecting_leaves_no_connection_behind() -> None:

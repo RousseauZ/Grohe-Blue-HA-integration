@@ -113,6 +113,28 @@ async def test_a_script_stopped_while_the_tap_does_not_answer_logs_no_error(
     assert not [record for record in caplog.records if record.levelno >= logging.ERROR]
 
 
+async def test_a_script_stopped_while_the_tap_is_let_go_turns_connected_off(
+    hass: HomeAssistant, setup, tap, caplog: pytest.LogCaptureFixture
+) -> None:
+    entry = await setup()
+    session = entry.runtime_data.session
+    script = {"sequence": [{"action": "button.press", "target": {"entity_id": STOP}}]}
+    assert await async_setup_component(hass, "script", {"script": {"stop_tap": script}})
+    tap.answers = False
+    tap.disconnect_delay = 0.5  # letting go takes a moment, as through a proxy
+    await hass.services.async_call("script", "turn_on", {"entity_id": "script.stop_tap"})
+    while not session.counters.no_response:
+        await asyncio.sleep(0.005)
+    # No answer within 0.3 s: the session lets go of the tap, and the script is stopped meanwhile.
+    await hass.services.async_call("script", "turn_off", {"entity_id": "script.stop_tap"}, blocking=True)
+    await hass.async_block_till_done()
+    assert state(hass, CONNECTED) == "off"
+    await asyncio.sleep(0.6)  # the disconnect goes on, and its own callback changes nothing
+    await hass.async_block_till_done()
+    assert tap.disconnects == 1 and state(hass, CONNECTED) == "off"
+    assert not [record for record in caplog.records if record.levelno >= logging.ERROR]
+
+
 async def test_a_press_on_an_unavailable_button_is_skipped_but_the_action_raises(
     hass: HomeAssistant, entry, tap, enable_bluetooth, caplog: pytest.LogCaptureFixture
 ) -> None:
