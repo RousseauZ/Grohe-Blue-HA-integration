@@ -38,13 +38,13 @@
       "cloud_unexpected": "De Grohe-cloud gaf een onverwacht antwoord, of weigerde het verzoek voorlopig. Wacht een paar minuten en probeer het opnieuw; blijft het gebeuren, log dan eerst één keer in via de Grohe-app.",
       "no_appliances": "Dit Grohe-account heeft geen apparaat met een bluetooth-sleutel. Voeg de Grohe Blue Home eerst toe aan het account in de Grohe-app.",
       "invalid_key": "De kraan weigerde de sleutel van dit apparaat. Kies een ander apparaat, of controleer of de kraan bij dit Grohe-account hoort.",
+      "unusable_key": "De Grohe-cloud gaf een onbruikbare sleutel terug; er is niets naar de kraan gestuurd. Kies een ander apparaat, of probeer het later opnieuw.",
       "not_found": "Geen bluetooth-adapter of -proxy ziet de kraan op dit moment. Zet een proxy dichterbij en probeer het opnieuw.",
       "cannot_connect": "De kraan nam geen verbinding aan. Sluit de Grohe-app op je telefoon: de kraan neemt maar één verbinding tegelijk aan. Probeer het daarna opnieuw.",
       "no_response": "De kraan gaf geen antwoord. Probeer het opnieuw."
     },
     "abort": {
       "already_configured": "Deze kraan is al ingesteld.",
-      "already_in_progress": "Deze kraan wordt al ingesteld.",
       "no_devices_found": "Er is geen Grohe Blue Home binnen bereik van een bluetooth-adapter of -proxy van Home Assistant.",
       "not_supported": "Dit apparaat is geen Grohe Blue Home.",
       "reauth_successful": "De nieuwe sleutel werkt. De kraan is weer klaar voor gebruik.",

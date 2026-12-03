@@ -85,8 +85,10 @@ async def async_check_key(hass: Any, address: str, name: str, credentials: Crede
         return "not_found"
     except ConnectError:
         return "cannot_connect"
-    except CredentialsError:
-        return "invalid_key"
+    except CredentialsError as err:
+        # Nothing was sent: the key or user id cannot sign a command at all.
+        LOGGER.warning("The Grohe cloud returned credentials for %s that cannot be used: %s", name, err)
+        return "unusable_key"
     except BluelinkError as err:
         LOGGER.debug("Checking the key of %s failed: %s", name, err)
         return "no_response"
@@ -270,7 +272,10 @@ class GroheBlueConfigFlow(ConfigFlow, domain=DOMAIN):
             CONF_APPLIANCE_ID: appliance.appliance_id,
         }
         if self.source == SOURCE_REAUTH:
-            return self.async_update_reload_and_abort(self._get_reauth_entry(), data_updates=data)
+            # A reason of its own: without one, Home Assistant shows its general text instead of this integration's.
+            return self.async_update_reload_and_abort(
+                self._get_reauth_entry(), data_updates=data, reason="reauth_successful"
+            )
         if self.source == SOURCE_RECONFIGURE:
             return self.async_update_reload_and_abort(
                 self._get_reconfigure_entry(), data_updates=data, reason="key_refetched"

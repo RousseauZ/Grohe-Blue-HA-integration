@@ -173,13 +173,17 @@ def test_every_outcome_of_the_forms_has_a_text() -> None:
     # Read from the source, so that a new outcome cannot be forgotten; adapt the patterns when the flow changes.
     errors = set(re.findall(r'errors\["base"\] = "(\w+)"', source))
     errors |= set(re.findall(r'^\s+return "(\w+)"$', source, re.MULTILINE))  # what the check of a key returns
-    assert errors >= {"invalid_auth", "cloud_unreachable", "no_appliances", "invalid_key", "cannot_connect"}
-    # The flow's own aborts, and those Home Assistant makes for it.
-    aborts = set(re.findall(r'reason="(\w+)"', source)) | {
-        "already_configured",
-        "already_in_progress",
-        "reauth_successful",
+    assert errors >= {
+        "invalid_auth",
+        "cloud_unreachable",
+        "no_appliances",
+        "invalid_key",
+        "unusable_key",
+        "cannot_connect",
     }
+    # The flow's own aborts, and the one Home Assistant makes in the integration's name. Its other
+    # aborts, such as already_in_progress, show Home Assistant's own texts, whatever the files hold.
+    aborts = set(re.findall(r'reason="(\w+)"', source)) | {"already_configured"}
     steps = set(re.findall(r"async def async_step_(\w+)\(", source))
     # These steps show no form of their own: they pass on to the next one.
     forms = steps - {"bluetooth", "reauth", "reconfigure"}

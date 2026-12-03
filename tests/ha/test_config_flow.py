@@ -237,4 +237,41 @@ async def test_reauth_after_a_refused_key(hass: HomeAssistant, setup, tap, aiocl
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "reauth_successful"
+    # The integration's own text, not Home Assistant's general one.
+    assert "translation_domain" not in result
     assert entry.data["preshared_key"] == new_key
+
+
+@pytest.mark.parametrize("source", ["reauth", "reconfigure"])
+async def test_a_new_key_is_checked_while_the_integration_holds_the_tap(
+    hass: HomeAssistant, setup, tap, aioclient_mock, source: str
+) -> None:
+    # Right after a dispense the integration keeps its connection for the pour, and the tap takes
+    # one connection at a time: the check of the key has to make the integration let go first.
+    entry = await setup()
+    await hass.services.async_call("button", "press", {"entity_id": "button.kitchen_dispense_still"}, blocking=True)
+    assert entry.runtime_data.session.connected and tap.connects == 1
+    mock_cloud(aioclient_mock)
+    if source == "reauth":
+        result = await entry.start_reauth_flow(hass)
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    else:
+        result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == {"reauth": "reauth_successful", "reconfigure": "key_refetched"}[source]
+    # The check made a connection of its own, and its stop reached the tap.
+    assert tap.connects == 2 and tap.received[-1].split(":")[2:4] == ["0", "0"]
+    await hass.async_block_till_done()
+
+
+async def test_a_key_that_cannot_be_used_is_not_sent(hass: HomeAssistant, tap, in_reach, aioclient_mock) -> None:
+    mock_cloud(
+        aioclient_mock,
+        appliances=[{"appliance_id": APPLIANCE_ID, "name": "Kitchen tap", "presharedkey": "not base64!"}],
+    )
+    flow_id = await start_at_login(hass)
+    result = await hass.config_entries.flow.async_configure(flow_id, LOGIN)
+    # Not "the tap refused the key": the tap was not asked.
+    assert result["step_id"] == "appliance" and result["errors"] == {"base": "unusable_key"}
+    assert tap.connects == 0 and tap.received == []
