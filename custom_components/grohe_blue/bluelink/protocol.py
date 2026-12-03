@@ -18,6 +18,7 @@ import base64
 import binascii
 import hashlib
 import hmac
+import re
 from dataclasses import dataclass
 from enum import IntEnum
 
@@ -75,7 +76,10 @@ class Credentials:
     def key_bytes(self) -> bytes:
         """Return the decoded preshared key; ValueError when it is not base64."""
         try:
-            # Whitespace is dropped, as the base64 decoder of the reference does.
+            # Differs in form from mbedtls_base64_decode in the reference, on purpose: whitespace
+            # anywhere is dropped (mbedtls allows it only at line ends), and a key with missing
+            # or extra padding is refused (mbedtls drops its last bits, so the tap would refuse
+            # the signature anyway). The key comes from the Grohe dashboard verbatim.
             return base64.b64decode("".join(self.preshared_key.split()), validate=True)
         except (binascii.Error, ValueError) as err:
             raise ValueError("the preshared key is not valid base64") from err
@@ -134,19 +138,31 @@ def build_stop(credentials: Credentials, timestamp: int) -> bytes:
     return build_command(credentials, timestamp, 0, WaterType.UNKNOWN)
 
 
+# One field of an answer, as std::strtol reads it in TryParseResponse: C whitespace
+# first, if any, then an optional sign and digits, and nothing after them.
+_FIELD = re.compile(r"[ \t\n\v\f\r]*[+-]?[0-9]+")
+# TryParseResponse refuses a payload that does not fit its buffer
+# (BleCharacteristicEvent::kMaxPayloadSize: the largest notification at its MTU of 256).
+_MAX_PAYLOAD = 253
+
+
 def parse_response(payload: bytes | bytearray) -> Response | None:
     """Parse ``timestamp:responseCode``; None for anything else (TryParseResponse).
 
-    As in the reference, a payload in another format is not an error: it is
-    logged by the caller and left alone.
+    As in the reference, each field is read the way std::strtol reads it, and a
+    payload in another format is not an error: it is logged by the caller and
+    left alone. One difference in form: a number is not cut off at 32 bits, as
+    strtol's long is on the ESP32.
     """
+    if not payload or len(payload) >= _MAX_PAYLOAD:
+        return None
     try:
         text = bytes(payload).decode("ascii")
     except UnicodeDecodeError:
         return None
     first, sep, second = text.partition(":")
-    if not sep or not first.isdigit() or not second.isdigit():
-        return None  # also rejects a third field: "1:2:3" leaves "2:3" in second
+    if not sep or not _FIELD.fullmatch(first) or not _FIELD.fullmatch(second):
+        return None  # also refuses a third field: "1:2:3" leaves "2:3" in second
     return Response(timestamp=int(first), code=int(second))
 
 

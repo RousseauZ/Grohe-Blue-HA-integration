@@ -46,9 +46,17 @@ def test_stop_is_amount_zero_and_taste_zero() -> None:
     )
 
 
-def test_whitespace_in_the_key_is_ignored() -> None:
+def test_whitespace_in_the_key_is_dropped_more_widely_than_by_the_reference() -> None:
+    # mbedtls_base64_decode would refuse the leading space; the port drops whitespace anywhere.
     spaced = Credentials(USER_ID, f" {KEY[:4]}\n{KEY[4:]} ")
     assert build_stop(spaced, 1764684000) == build_stop(CREDENTIALS, 1764684000)
+
+
+@pytest.mark.parametrize("key", [KEY.rstrip("="), KEY + "=="])
+def test_a_key_with_wrong_padding_is_refused(key: str) -> None:
+    # mbedtls would decode these into other bytes than the key, which the tap would refuse.
+    with pytest.raises(ValueError, match="base64"):
+        build_stop(Credentials(USER_ID, key), 1764684000)
 
 
 @pytest.mark.parametrize(
@@ -87,9 +95,19 @@ def test_only_still_medium_and_sparkling_are_dispensed() -> None:
         (b"1:2:3", None),
         (b":0", None),
         (b"1:", None),
-        (b"-1:0", None),
         (b"1:0\n", None),
+        (b"1 :0", None),
+        (b" :0", None),
+        (b"+:0", None),
+        (b"1:2\x000", None),
         (b"\xff\xfe", None),
+        # As std::strtol reads a field in the reference: leading whitespace and a sign.
+        (b"-1:0", Response(-1, 0)),
+        (b" 1764684001:0", Response(1764684001, 0)),
+        (b"\t+1764684001:\n-1", Response(1764684001, -1)),
+        # The reference's buffer holds up to 252 bytes.
+        (b"0" * 250 + b":0", Response(0, 0)),
+        (b"0" * 251 + b":0", None),
     ],
 )
 def test_responses_are_two_integer_fields(payload: bytes, expected: Response | None) -> None:
