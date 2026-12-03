@@ -32,12 +32,19 @@ class FakeTap:
     answer_delay: float = 0.0
     answers: bool = True
     refuse_connect: bool = False
+    connect_delay: float = 0.0
+    subscribe_delay: float = 0.0
     break_on_write: bool = False
+    # The services a proxy or adapter stored for the tap lack its characteristic, until the cache is cleared.
+    stale_cache: bool = False
+    # The tap itself lacks the characteristic (not a Grohe Blue Home after all).
+    lacks_characteristic: bool = False
     # An answer to send instead of the one the command deserves.
     forced_code: int | None = None
     received: list[str] = field(default_factory=list)
     connects: int = 0
     disconnects: int = 0
+    cache_clears: int = 0
     client: FakeClient | None = None
 
     def code_for(self, text: str) -> int:
@@ -55,6 +62,8 @@ class FakeTap:
 
     async def connect(self, device: Any, name: str, on_disconnect: Callable[[], None]) -> FakeClient:
         """The connector the session gets in the tests."""
+        if self.connect_delay:
+            await asyncio.sleep(self.connect_delay)
         if self.refuse_connect:
             raise TimeoutError("connect timed out")
         self.connects += 1
@@ -85,7 +94,18 @@ class FakeClient:
 
     async def start_notify(self, char: str, callback: Callable[[Any, bytearray], None]) -> None:
         assert char == READ
+        if self.tap.subscribe_delay:
+            await asyncio.sleep(self.tap.subscribe_delay)
+        if self.tap.stale_cache or self.tap.lacks_characteristic:
+            from bluelink.session import CharacteristicNotFoundError
+
+            raise CharacteristicNotFoundError(char)
         self.notify = callback
+
+    async def clear_cache(self) -> bool:
+        self.tap.cache_clears += 1
+        self.tap.stale_cache = False
+        return True
 
     async def write_gatt_char(self, char: str, data: bytes, response: bool = False) -> None:
         assert char == WRITE and response is True
@@ -115,3 +135,4 @@ class FakeClient:
         if self.connected:
             self.connected = False
             self.tap.disconnects += 1
+            self.on_disconnect()  # as bleak does, also when the disconnect was asked for

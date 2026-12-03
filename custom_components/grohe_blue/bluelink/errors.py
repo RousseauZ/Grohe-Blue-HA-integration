@@ -29,3 +29,15 @@ class NoResponseError(BluelinkError):
 
 class CredentialsError(BluelinkError):
     """The stored user id or preshared key cannot sign a command."""
+
+
+class BusyError(BluelinkError):
+    """A dispense was refused, not sent: another command is on its way.
+
+    As in grohe_blue_dial, one command is in flight at a time, and a second
+    dispense is refused rather than queued. A stop is never refused.
+    """
+
+
+class StillPouringError(BusyError):
+    """A dispense was refused, not sent: the last one is predicted to be still pouring."""

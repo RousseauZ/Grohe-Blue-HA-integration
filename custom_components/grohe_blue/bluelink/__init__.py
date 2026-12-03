@@ -8,11 +8,13 @@ from __future__ import annotations
 
 from .errors import (
     BluelinkError,
+    BusyError,
     ConnectError,
     ConnectionLostError,
     CredentialsError,
     DeviceNotFoundError,
     NoResponseError,
+    StillPouringError,
 )
 from .protocol import (
     MAX_AMOUNT_ML,
@@ -31,6 +33,7 @@ __all__ = [
     "MIN_AMOUNT_ML",
     "SERVICE_UUID",
     "BluelinkError",
+    "BusyError",
     "ConnectError",
     "ConnectionLostError",
     "Credentials",
@@ -41,6 +44,7 @@ __all__ = [
     "ResponseCode",
     "Session",
     "SessionOptions",
+    "StillPouringError",
     "WaterType",
     "predicted_duration",
 ]
