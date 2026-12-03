@@ -77,6 +77,45 @@ async def test_no_second_pour_while_the_first_runs_but_stop_always_goes_out(hass
     assert [text.split(":")[2:4] for text in tap.received] == [["500", "1"], ["0", "0"], ["500", "3"]]
 
 
+async def test_a_dispense_refused_as_busy_leaves_the_last_result(hass: HomeAssistant, setup, tap) -> None:
+    await setup()
+    await press(hass, "button.kitchen_stop")
+    before = hass.states.get(LAST_RESULT)
+    tap.answer_delay = 0.2
+    first = hass.async_create_task(press(hass, "button.kitchen_stop"))
+    while len(tap.received) < 2:  # the second stop is on its way
+        await asyncio.sleep(0.005)
+    with pytest.raises(HomeAssistantError) as raised:
+        await press(hass, "button.kitchen_dispense_sparkling")
+    assert raised.value.translation_key == "busy"
+    # Refused before anything was sent: "Last result" is still the answer to the first stop.
+    after = hass.states.get(LAST_RESULT)
+    assert len(tap.received) == 2 and (after.state, after.attributes) == (before.state, before.attributes)
+    await first
+
+
+async def test_a_dispense_is_refused_while_the_answer_to_a_cancelled_one_may_still_come(
+    hass: HomeAssistant, setup, tap
+) -> None:
+    await setup()
+    await press(hass, "button.kitchen_stop")
+    before = hass.states.get(LAST_RESULT)
+    tap.answer_delay = 0.2
+    first = hass.async_create_task(press(hass, "button.kitchen_dispense_still"))
+    while len(tap.received) < 2:
+        await asyncio.sleep(0.005)
+    first.cancel()  # as when an automation is stopped: the dispense reached the tap, its answer is still to come
+    with pytest.raises(asyncio.CancelledError):
+        await first
+    with pytest.raises(HomeAssistantError) as raised:
+        await press(hass, "button.kitchen_dispense_sparkling")
+    assert raised.value.translation_key == "busy"
+    after = hass.states.get(LAST_RESULT)
+    assert len(tap.received) == 2 and (after.state, after.attributes) == (before.state, before.attributes)
+    await asyncio.sleep(0.3)  # the answer comes, and the link is held for the pour it started
+    assert state(hass, CONNECTED) == "on"
+
+
 async def test_the_dispense_action(hass: HomeAssistant, setup, tap) -> None:
     await setup()
     await hass.services.async_call("grohe_blue", "dispense", {"amount_ml": 1500, "water_type": "medium"}, blocking=True)
