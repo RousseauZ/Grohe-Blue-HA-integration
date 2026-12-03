@@ -41,6 +41,11 @@ class FakeTap:
     lacks_characteristic: bool = False
     # An answer to send instead of the one the command deserves.
     forced_code: int | None = None
+    # How long clearing the stored services and disconnecting take (a round trip to a proxy, say).
+    clear_cache_delay: float = 0.0
+    disconnect_delay: float = 0.0
+    # The link breaks right after an answer, delivered together with it (as a proxy or D-Bus can).
+    drop_after_answer: bool = False
     received: list[str] = field(default_factory=list)
     connects: int = 0
     disconnects: int = 0
@@ -66,6 +71,8 @@ class FakeTap:
             await asyncio.sleep(self.connect_delay)
         if self.refuse_connect:
             raise TimeoutError("connect timed out")
+        if self.client is not None and self.client.is_connected:
+            raise TimeoutError("the tap takes one connection at a time")
         self.connects += 1
         self.client = FakeClient(self, on_disconnect)
         return self.client
@@ -103,6 +110,8 @@ class FakeClient:
         self.notify = callback
 
     async def clear_cache(self) -> bool:
+        if self.tap.clear_cache_delay:
+            await asyncio.sleep(self.tap.clear_cache_delay)
         self.tap.cache_clears += 1
         self.tap.stale_cache = False
         return True
@@ -124,6 +133,8 @@ class FakeClient:
     def _answer(self, answer: bytes) -> None:
         if self.connected and self.notify is not None:
             self.notify(None, bytearray(answer))
+            if self.tap.drop_after_answer:
+                self.tap.drop()
 
     def cancel_timers(self) -> None:
         for timer in self.timers:
@@ -132,6 +143,8 @@ class FakeClient:
 
     async def disconnect(self) -> None:
         self.cancel_timers()
+        if self.tap.disconnect_delay:
+            await asyncio.sleep(self.tap.disconnect_delay)
         if self.connected:
             self.connected = False
             self.tap.disconnects += 1

@@ -139,6 +139,31 @@ async def test_a_lost_link_forgets_the_pour_as_the_reference_does() -> None:
     await session.close()
 
 
+async def test_a_link_lost_right_after_the_answer_forgets_the_pour() -> None:
+    # The answer and the lost link can come in one batch, before the command takes the answer in.
+    tap = FakeTap(drop_after_answer=True)
+    session = session_for(tap, dispense_margin=0.3)
+    assert (await session.dispense(1000, WaterType.STILL)).success
+    assert not session.connected and not session.pouring
+    tap.drop_after_answer = False
+    assert (await session.dispense(100, WaterType.SPARKLING)).success
+    assert tap.connects == 2
+    await session.close()
+
+
+async def test_giving_up_the_link_forgets_the_pour_too() -> None:
+    tap = FakeTap()
+    session = session_for(tap, dispense_margin=0.3)
+    await session.dispense(100, WaterType.STILL)
+    tap.answers = False
+    with pytest.raises(NoResponseError):
+        await session.stop()
+    assert not session.connected and not session.pouring
+    tap.answers = True
+    assert (await session.dispense(100, WaterType.SPARKLING)).success
+    await session.close()
+
+
 async def test_a_refused_dispense_does_not_pour() -> None:
     tap = FakeTap(forced_code=3)
     session = session_for(tap)
@@ -244,6 +269,123 @@ async def test_a_dispense_cancelled_after_it_was_sent_keeps_the_link_for_its_pou
     with pytest.raises(StillPouringError):
         await session.dispense(100, WaterType.STILL)
     assert (await session.stop()).success
+    await session.close()
+
+
+async def test_a_cancelled_dispense_whose_answer_is_slow_keeps_the_link_and_refuses_another() -> None:
+    tap = FakeTap(answer_delay=0.15)
+    session = session_for(tap, dispense_margin=0.3)
+    task = asyncio.create_task(session.dispense(100, WaterType.STILL))
+    await asyncio.sleep(0.01)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    await asyncio.sleep(0.1)  # past the short wait, before the answer
+    assert session.connected and session.pouring
+    with pytest.raises(BusyError) as raised:  # its answer may still come
+        await session.dispense(100, WaterType.SPARKLING)
+    assert raised.type is BusyError
+    await asyncio.sleep(0.1)  # the answer came: the tap pours
+    assert session.connected and session.pouring
+    with pytest.raises(StillPouringError):
+        await session.dispense(100, WaterType.SPARKLING)
+    assert len(tap.received) == 1
+    await session.close()
+
+
+async def test_a_cancelled_dispense_that_the_tap_refuses_lets_go_after_the_short_wait() -> None:
+    tap = FakeTap(answer_delay=0.05, forced_code=3)
+    session = session_for(tap, dispense_margin=0.3)
+    task = asyncio.create_task(session.dispense(100, WaterType.STILL))
+    await asyncio.sleep(0.01)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    await asyncio.sleep(0.2)  # the refusal at 0.05 s, then the short wait of 0.05 s
+    assert not session.pouring and not session.connected and tap.disconnects == 1
+
+
+async def test_a_dispense_is_refused_while_the_answer_to_a_cancelled_stop_may_still_come() -> None:
+    tap = FakeTap(answers=False)
+    session = session_for(tap, response_timeout=0.3, idle_disconnect=1.0)
+    task = asyncio.create_task(session.stop())
+    await asyncio.sleep(0.05)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    with pytest.raises(BusyError) as raised:
+        await session.dispense(100, WaterType.STILL)
+    assert raised.type is BusyError and session.counters.refused_busy == 1
+    assert [text.split(":")[2] for text in tap.received] == ["0"]
+    await session.close()
+
+
+async def test_a_command_waiting_for_a_late_answer_is_not_sent_once_the_session_closes() -> None:
+    tap = FakeTap(answers=False)
+    session = session_for(tap, response_timeout=0.3, idle_disconnect=1.0)
+    first = asyncio.create_task(session.stop())
+    await asyncio.sleep(0.05)
+    first.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await first
+    waiting = asyncio.create_task(session.stop())  # a stop is not refused: it waits for that answer
+    await asyncio.sleep(0.05)
+    await session.close()
+    with pytest.raises(ConnectionLostError):
+        await waiting
+    assert [text.split(":")[2] for text in tap.received] == ["0"]
+    assert not session.connected
+
+
+async def test_the_link_gets_a_deadline_when_a_waiting_command_goes_away() -> None:
+    tap = FakeTap()
+    session = session_for(tap)
+    await session.stop()
+    # Something holds the lock while the short wait passes, so the release waits in line for it.
+    await session._lock.acquire()
+    await asyncio.sleep(0.1)
+    waiting = asyncio.create_task(session.stop())  # counted, and in line behind the release
+    await asyncio.sleep(0)
+    session._lock.release()
+    await asyncio.sleep(0)  # the release sees a command waiting, and leaves the link to it
+    waiting.cancel()  # the command goes away before it runs
+    with pytest.raises(asyncio.CancelledError):
+        await waiting
+    await asyncio.sleep(0.1)
+    assert not session.connected and tap.disconnects == 1
+
+
+async def test_close_waits_for_a_disconnect_it_started() -> None:
+    tap = FakeTap(subscribe_delay=0.05, disconnect_delay=0.05)
+    session = session_for(tap)
+    task = asyncio.create_task(session.stop())
+    await asyncio.sleep(0.01)  # connected, subscribing
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    await session.close()
+    assert tap.disconnects == 1
+
+
+async def test_a_connect_limit_while_the_services_are_looked_up_again_leaves_no_connection_behind() -> None:
+    tap = FakeTap(stale_cache=True, clear_cache_delay=0.2)
+    session = session_for(tap, connect_timeout=0.1)
+    with pytest.raises(ConnectError):
+        await session.stop()
+    await session.close()
+    assert tap.connects == 1 and tap.disconnects == 1
+
+
+async def test_a_command_cancelled_while_the_services_are_looked_up_again_leaves_no_connection_behind() -> None:
+    tap = FakeTap(stale_cache=True, clear_cache_delay=0.2)
+    session = session_for(tap)
+    task = asyncio.create_task(session.stop())
+    await asyncio.sleep(0.05)  # connected; the stored services lack the characteristic and are being cleared
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    await asyncio.sleep(0.01)
+    assert tap.connects == 1 and tap.disconnects == 1 and not session.connected
     await session.close()
 
 

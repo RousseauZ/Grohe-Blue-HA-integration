@@ -234,7 +234,7 @@ class Session:
         except ValueError as err:
             raise CredentialsError(str(err)) from err
         if pour is not None:
-            if self._commands:
+            if self._commands or self._awaiting_late_answer():
                 self.counters.refused_busy += 1
                 raise BusyError(f"{self.name} is busy with another command")
             if self.pouring:
@@ -252,6 +252,7 @@ class Session:
 
     async def _send(self, label: str, build: Callable[[int], bytes], pour: float | None) -> Response:
         await self._await_late_answer()
+        self._check_open()  # closed while this command waited for that answer
         client = await self._ensure_connected()
         # Signed after connecting, which can take seconds: the appliance checks the timestamp.
         payload = build(int(self._clock()))
@@ -311,7 +312,7 @@ class Session:
             return
         self._pending_until = time.monotonic() + self.options.response_timeout
         future.add_done_callback(functools.partial(self._late_answer, pour=pour))
-        if pour is not None:
+        if pour is not None and self._client is not None:
             self._pour_until = time.monotonic() + pour  # it may pour; its answer will tell
             self._hold(pour + self.options.dispense_margin)
         else:
@@ -324,7 +325,12 @@ class Session:
             return
         response = future.result()
         _LOGGER.debug("%s: the cancelled command was answered %s", self.name, response.name)
-        self._settle(response, pour)
+        self._settle(response, pour, late=True)
+
+    def _awaiting_late_answer(self) -> bool:
+        """Return True while the answer to a cancelled command may still come."""
+        pending = self._pending
+        return pending is not None and not pending.done() and time.monotonic() < self._pending_until
 
     async def _await_late_answer(self) -> None:
         """Let the answer to a cancelled command come first, so that it is not taken for the next one's."""
@@ -337,14 +343,19 @@ class Session:
         if self._pending is earlier:
             self._pending = None
 
-    def _settle(self, response: Response, pour: float | None) -> None:
-        """Count an answer, and keep the link for as long as the tap may need it."""
+    def _settle(self, response: Response, pour: float | None, *, late: bool = False) -> None:
+        """Count an answer, and keep the link for as long as the tap may need it.
+
+        ``late`` is the answer to a cancelled command, which came after its caller went away.
+        """
         self.counters.responses += 1
         self.counters.responses_by_code[response.name] = self.counters.responses_by_code.get(response.name, 0) + 1
         if pour is not None and response.success:
-            # Pouring: keep the link, so that a stop goes out without a new connection.
-            self._pour_until = time.monotonic() + pour
-            self._hold(pour + self.options.dispense_margin)
+            # A link lost right after the answer forgets the pour, as any lost link does.
+            if self._client is not None:
+                # Pouring: keep the link, so that a stop goes out without a new connection.
+                self._pour_until = time.monotonic() + pour
+                self._hold(pour + self.options.dispense_margin)
         elif response.success:
             # A stop the tap took: nothing pours any more, so the pour's deadline goes too.
             self._pour_until = None
@@ -352,8 +363,9 @@ class Session:
         else:
             if pour is not None:
                 self._pour_until = None  # a refused dispense pours nothing
-            # A refused stop keeps a running pour's later deadline.
-            self._hold(self.options.idle_disconnect)
+            # A refused stop keeps a running pour's later deadline. A cancelled dispense that
+            # the tap refused drops the deadline that _abandon guessed for its pour.
+            self._hold(self.options.idle_disconnect, replace=late and pour is not None)
 
     async def _ensure_connected(self) -> Client:
         if self._client is not None and self._client.is_connected:
@@ -391,7 +403,12 @@ class Session:
                 await client.start_notify(READ_CHAR_UUID, self._on_notify)
             except CharacteristicNotFoundError:
                 if client is not None:
-                    await self._forget_services(client)
+                    try:
+                        await self._forget_services(client)
+                    except BaseException:
+                        # Cancelled, or out of time, while clearing: still let go of the connection.
+                        self._spawn(_quietly_disconnect(client))
+                        raise
                 if client is None or attempt == 2:
                     raise
                 continue
