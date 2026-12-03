@@ -25,7 +25,7 @@ from custom_components.grohe_blue.cloud import (
     DASHBOARD_URL,
     LOGIN_URL,
     CloudAuthError,
-    CloudError,
+    CloudConnectionError,
     async_fetch_credentials,
 )
 
@@ -100,7 +100,7 @@ def stand_in() -> web.Application:
         return response
 
     async def auth(request: web.Request) -> web.Response:
-        assert request.cookies.get("hop") == "1", "the cookie of the redirect was not kept"
+        # The cookie of the redirect is checked where Keycloak checks its cookies: when the form comes back.
         response = web.Response(
             content_type="text/html",
             text=f'<html><form id="kc-form-login" action="{ACTION}" method="post"></form></html>',
@@ -179,8 +179,10 @@ async def test_without_the_cookies_the_login_fails(tmp_path: Path, socket_enable
     site = web.TCPSite(runner, "127.0.0.1", 0, ssl_context=server_tls)
     await site.start()
     connector = aiohttp.TCPConnector(ssl=client_tls, resolver=ToLocalhost(runner.addresses[0][1]))
-    async with aiohttp.ClientSession(connector=connector, cookie_jar=aiohttp.DummyCookieJar()) as session:
-        with pytest.raises(CloudError) as raised:
-            await async_fetch_credentials(session, "someone@example.com", "secret")
-    await runner.cleanup()
-    assert not isinstance(raised.value, CloudAuthError)
+    try:
+        async with aiohttp.ClientSession(connector=connector, cookie_jar=aiohttp.DummyCookieJar()) as session:
+            # Refused where the cookies are checked, not on the way there; and not taken for a wrong password.
+            with pytest.raises(CloudConnectionError, match="the login answered HTTP 400"):
+                await async_fetch_credentials(session, "someone@example.com", "secret")
+    finally:
+        await runner.cleanup()
