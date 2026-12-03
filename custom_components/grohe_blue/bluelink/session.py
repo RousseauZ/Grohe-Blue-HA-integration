@@ -182,6 +182,8 @@ class Session:
         self._disconnect_at: float | None = None  # loop time
         self._disconnect_timer: asyncio.TimerHandle | None = None
         self._tasks: set[asyncio.Task[Any]] = set()
+        # Disconnects under way; the next connect waits for them (see _let_go).
+        self._letting_go: set[asyncio.Task[Any]] = set()
         self._closed = False
 
     @property
@@ -381,13 +383,16 @@ class Session:
         started = time.monotonic()
         try:
             async with asyncio.timeout(self.options.connect_timeout):
+                if self._letting_go:
+                    # The tap takes one connection at a time: the session's own last one has to go first.
+                    await asyncio.wait(set(self._letting_go))
                 client = await self._open(device)
         except TRANSPORT_ERRORS as err:  # the TimeoutError of the limit above included
             self.counters.connect_failures += 1
             self.counters.last_error = f"connect_failed: {type(err).__name__}"
             raise ConnectError(f"{self.name} did not accept a connection: {type(err).__name__}: {err}") from err
         if self._closed:  # closed while connecting: send nothing
-            await _quietly_disconnect(client)
+            await asyncio.wait([self._let_go(client)])
             raise ConnectionLostError("the session is closed")
         self.counters.connects += 1
         self.counters.last_connect_seconds = round(time.monotonic() - started, 2)
@@ -406,19 +411,14 @@ class Session:
                 await client.start_notify(READ_CHAR_UUID, self._on_notify)
             except CharacteristicNotFoundError:
                 if client is not None:
-                    try:
-                        await self._forget_services(client)
-                    except BaseException:
-                        # Cancelled, or out of time, while clearing: still let go of the connection.
-                        self._spawn(_quietly_disconnect(client))
-                        raise
+                    await self._forget_services(client)
                 if client is None or attempt == 2:
                     raise
                 continue
             except BaseException:
                 if client is not None:
                     # Failed or cancelled after the connect: do not leave the tap's only connection behind.
-                    self._spawn(_quietly_disconnect(client))
+                    self._let_go(client)
                 raise
             return client
         raise AssertionError("unreachable")  # pragma: no cover
@@ -429,13 +429,17 @@ class Session:
         _LOGGER.warning(
             "%s: the stored Bluetooth services lack the tap's characteristic; looking them up again", self.name
         )
-        clear_cache = getattr(client, "clear_cache", None)
-        if clear_cache is not None:
-            try:
-                await clear_cache()
-            except TRANSPORT_ERRORS as err:
-                _LOGGER.debug("%s: clearing the stored services failed: %s", self.name, err)
-        await _quietly_disconnect(client)
+        try:
+            clear_cache = getattr(client, "clear_cache", None)
+            if clear_cache is not None:
+                try:
+                    await clear_cache()
+                except TRANSPORT_ERRORS as err:
+                    _LOGGER.debug("%s: clearing the stored services failed: %s", self.name, err)
+        finally:
+            # Also when cancelled, or out of time, while clearing: let go of the connection.
+            letting_go = self._let_go(client)
+        await asyncio.wait([letting_go])
 
     def _on_notify(self, _characteristic: Any, data: bytearray) -> None:
         response = parse_response(data)
@@ -499,19 +503,33 @@ class Session:
         client, self._client = self._client, None
         self._fail_pending()
         if client is not None:
-            await _quietly_disconnect(client)
-            _LOGGER.debug("%s: released the connection", self.name)
-            self._changed()
+            try:
+                await asyncio.wait([self._let_go(client)])
+                _LOGGER.debug("%s: released the connection", self.name)
+            finally:
+                self._changed()  # also when the caller went away meanwhile: the session is no longer connected
 
     def _check_open(self) -> None:
         if self._closed:
             raise ConnectionLostError("the session is closed")
 
-    def _spawn(self, coro: Coroutine[Any, Any, Any]) -> None:
+    def _spawn(self, coro: Coroutine[Any, Any, Any]) -> asyncio.Task[Any]:
         """Run a coroutine of the session's own, kept until it is done."""
         task = asyncio.get_running_loop().create_task(coro)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+        return task
+
+    def _let_go(self, client: Client) -> asyncio.Task[Any]:
+        """Disconnect a client in a task of the session's own, which a caller that goes away does not stop.
+
+        Letting go takes a moment, and the tap takes one connection at a time: the
+        next connect waits for it (see _ensure_connected).
+        """
+        task = self._spawn(_quietly_disconnect(client))
+        self._letting_go.add(task)
+        task.add_done_callback(self._letting_go.discard)
+        return task
 
     def _changed(self) -> None:
         if self.on_change is not None:
