@@ -36,6 +36,33 @@ def test_tokens_without_a_sub(token: str) -> None:
         user_id_from_token(token)
 
 
+@pytest.mark.parametrize(
+    "dashboard",
+    [
+        {},
+        {"locations": None},
+        {"locations": "x"},
+        {"locations": [None, 1, "x"]},
+        {"locations": [{"rooms": "x"}, {"rooms": [None, {"appliances": None}, {"appliances": [None, "x", 1]}]}]},
+        {"locations": [{"rooms": [{"appliances": [{"appliance_id": "a", "presharedkey": 5}, {"presharedkey": ""}]}]}]},
+    ],
+)
+def test_a_dashboard_of_another_shape_gives_no_appliances(dashboard: dict) -> None:
+    assert appliances_from_dashboard(dashboard) == []
+
+
+@pytest.mark.parametrize("dashboard", [None, [], "x"])
+def test_a_dashboard_that_is_not_an_object(dashboard: object) -> None:
+    with pytest.raises(CloudError):
+        appliances_from_dashboard(dashboard)
+
+
+def test_an_appliance_among_entries_of_another_shape_is_found() -> None:
+    appliance = {"appliance_id": "a", "presharedkey": "k"}
+    dashboard = {"locations": [None, {"rooms": "x"}, {"rooms": [None, {"appliances": [1, appliance]}]}]}
+    assert [(a.appliance_id, a.preshared_key) for a in appliances_from_dashboard(dashboard)] == [("a", "k")]
+
+
 def test_only_appliances_with_a_key_are_returned() -> None:
     dashboard = {
         "locations": [

@@ -105,16 +105,21 @@ def user_id_from_token(access_token: str) -> str:
     return user_id
 
 
+def _objects(value: Any) -> list[dict[str, Any]]:
+    """Return the JSON objects in a list; anything else in the dashboard is left alone."""
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
 def appliances_from_dashboard(dashboard: Any) -> list[Appliance]:
     """Return every appliance in the dashboard that carries a preshared key."""
     found: list[Appliance] = []
     if not isinstance(dashboard, dict):
         raise CloudError("the dashboard is not a JSON object")
-    for location in dashboard.get("locations") or []:
-        for room in location.get("rooms") or []:
-            for appliance in room.get("appliances") or []:
+    for location in _objects(dashboard.get("locations")):
+        for room in _objects(location.get("rooms")):
+            for appliance in _objects(room.get("appliances")):
                 key = appliance.get("presharedkey")
-                if not key:
+                if not key or not isinstance(key, str):
                     continue
                 appliance_id = str(appliance.get("appliance_id") or "")
                 found.append(
@@ -138,8 +143,10 @@ async def async_fetch_credentials(session: aiohttp.ClientSession, email: str, pa
         async with session.get(
             DASHBOARD_URL, headers={"Authorization": f"Bearer {access_token}"}, timeout=TIMEOUT
         ) as response:
-            if response.status in (401, 403):
-                raise CloudAuthError("the cloud refused the access token")
+            if response.status in (401, 403, 429):
+                # The login itself worked: this is not the password, but a refusal of the
+                # request, such as a rate limit (the grohe package's GroheForbiddenError).
+                raise CloudError(f"the dashboard refused the request: HTTP {response.status}")
             if response.status != 200:
                 raise CloudConnectionError(f"the dashboard answered HTTP {response.status}")
             dashboard = await response.json(content_type=None)
