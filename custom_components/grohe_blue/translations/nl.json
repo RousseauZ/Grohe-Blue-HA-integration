@@ -1,0 +1,200 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Grohe Blue Home toevoegen",
+        "description": "Kies de kraan. Alleen kranen die een bluetooth-adapter of ESPHome-bluetooth-proxy van Home Assistant kan zien, staan in de lijst.",
+        "data": {
+          "address": "Kraan"
+        }
+      },
+      "bluetooth_confirm": {
+        "description": "{name} is via bluetooth gevonden. Wil je hem toevoegen aan Home Assistant? In de volgende stap wordt één keer om je Grohe-account gevraagd, om de sleutel van de kraan op te halen."
+      },
+      "cloud": {
+        "title": "Sleutel van de kraan ophalen",
+        "description": "De kraan neemt alleen opdrachten aan die zijn ondertekend met een sleutel uit de Grohe-cloud. Log één keer in met je Grohe-account om die op te halen. Home Assistant bewaart de sleutel en je gebruikers-id, maar niet je wachtwoord, en neemt daarna geen contact meer op met de cloud. Sluit eerst de Grohe-app op je telefoon: de kraan neemt maar één bluetooth-verbinding tegelijk aan, en de sleutel wordt op de kraan gecontroleerd.",
+        "data": {
+          "email": "E-mailadres",
+          "password": "Wachtwoord"
+        }
+      },
+      "appliance": {
+        "title": "Apparaat kiezen",
+        "description": "Kies het apparaat in je Grohe-account dat {name} is. De sleutel wordt op de kraan gecontroleerd voordat hij wordt opgeslagen; verstuur het opnieuw na een foutmelding.",
+        "data": {
+          "appliance": "Apparaat"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sleutel opnieuw ophalen",
+        "description": "De kraan neemt de opgeslagen sleutel niet meer aan. Dat gebeurt als hij opnieuw is gekoppeld in de Grohe-app. Log nog één keer in met je Grohe-account om de nieuwe sleutel op te halen."
+      }
+    },
+    "error": {
+      "invalid_auth": "De Grohe-cloud nam het e-mailadres en wachtwoord niet aan.",
+      "cloud_unreachable": "De Grohe-cloud was niet bereikbaar, of gaf een foutmelding. Controleer de internetverbinding van Home Assistant (de kraan zelf heeft er geen nodig) en probeer het opnieuw.",
+      "cloud_unexpected": "De Grohe-cloud gaf een onverwacht antwoord, of weigerde het verzoek voorlopig. Wacht een paar minuten en probeer het opnieuw; blijft het gebeuren, log dan eerst één keer in via de Grohe-app.",
+      "no_appliances": "Dit Grohe-account heeft geen apparaat met een bluetooth-sleutel. Voeg de Grohe Blue Home eerst toe aan het account in de Grohe-app.",
+      "invalid_key": "De kraan weigerde de sleutel van dit apparaat. Kies een ander apparaat, of controleer of de kraan bij dit Grohe-account hoort.",
+      "not_found": "Geen bluetooth-adapter of -proxy ziet de kraan op dit moment. Zet een proxy dichterbij en probeer het opnieuw.",
+      "cannot_connect": "De kraan nam geen verbinding aan. Sluit de Grohe-app op je telefoon: de kraan neemt maar één verbinding tegelijk aan. Probeer het daarna opnieuw.",
+      "no_response": "De kraan gaf geen antwoord. Probeer het opnieuw."
+    },
+    "abort": {
+      "already_configured": "Deze kraan is al ingesteld.",
+      "already_in_progress": "Deze kraan wordt al ingesteld.",
+      "no_devices_found": "Er is geen Grohe Blue Home binnen bereik van een bluetooth-adapter of -proxy van Home Assistant.",
+      "not_supported": "Dit apparaat is geen Grohe Blue Home.",
+      "reauth_successful": "De nieuwe sleutel werkt. De kraan is weer klaar voor gebruik.",
+      "key_refetched": "De sleutel is opnieuw opgehaald en werkt op de kraan."
+    }
+  },
+  "entity": {
+    "button": {
+      "dispense_still": {
+        "name": "Plat water tappen"
+      },
+      "dispense_medium": {
+        "name": "Licht bruisend water tappen"
+      },
+      "dispense_sparkling": {
+        "name": "Bruisend water tappen"
+      },
+      "stop": {
+        "name": "Stoppen"
+      }
+    },
+    "number": {
+      "amount": {
+        "name": "Hoeveelheid"
+      }
+    },
+    "sensor": {
+      "last_result": {
+        "name": "Laatste resultaat",
+        "state": {
+          "success": "Gelukt",
+          "invalid_hmac": "Sleutel geweigerd",
+          "timestamp_expired": "Tijd geweigerd",
+          "guest_mode_disabled": "Gastmodus uit",
+          "appliance_internal_error": "Fout in de kraan",
+          "unknown_code": "Onbekend antwoord",
+          "not_found": "Buiten bereik",
+          "connect_failed": "Verbinding geweigerd",
+          "connection_lost": "Verbinding verbroken",
+          "no_response": "Geen antwoord"
+        },
+        "state_attributes": {
+          "command": {
+            "name": "Opdracht"
+          },
+          "amount_ml": {
+            "name": "Hoeveelheid"
+          },
+          "water_type": {
+            "name": "Watersoort"
+          },
+          "code": {
+            "name": "Antwoordcode"
+          },
+          "at": {
+            "name": "Tijdstip"
+          }
+        }
+      }
+    },
+    "binary_sensor": {
+      "connected": {
+        "name": "Verbonden"
+      }
+    }
+  },
+  "exceptions": {
+    "amount_out_of_range": {
+      "message": "{amount} ml valt buiten wat {name} tapt: {min} tot {max} ml."
+    },
+    "busy": {
+      "message": "{name} is bezig met een andere opdracht. Probeer het zo opnieuw."
+    },
+    "still_pouring": {
+      "message": "{name} tapt nog. Druk eerst op Stoppen, of wacht tot het tappen klaar is."
+    },
+    "not_found": {
+      "message": "Geen bluetooth-adapter of -proxy ziet {name} op dit moment. Controleer of de kraan stroom heeft en of een adapter of proxy binnen bereik is."
+    },
+    "connect_failed": {
+      "message": "{name} nam geen verbinding aan. Is de Grohe-app op een telefoon ermee verbonden? De kraan neemt maar één verbinding tegelijk aan."
+    },
+    "connection_lost": {
+      "message": "De verbinding met {name} werd verbroken voordat hij antwoordde. Probeer het opnieuw."
+    },
+    "no_response": {
+      "message": "{name} gaf geen antwoord op de opdracht. Probeer het opnieuw."
+    },
+    "invalid_hmac": {
+      "message": "{name} weigerde de sleutel. Dat gebeurt nadat de kraan opnieuw is gekoppeld in de Grohe-app. Haal de sleutel opnieuw op: Home Assistant vraagt erom onder Instellingen → Apparaten en diensten."
+    },
+    "timestamp_expired": {
+      "message": "{name} weigerde de opdracht omdat zijn klok en die van Home Assistant te veel verschillen. Controleer de klok van Home Assistant; klopt die, dan loopt de klok van de kraan niet goed."
+    },
+    "guest_mode_disabled": {
+      "message": "{name} weigerde de opdracht: de gastmodus staat uit."
+    },
+    "appliance_internal_error": {
+      "message": "{name} meldde een interne fout."
+    },
+    "unknown_code": {
+      "message": "{name} antwoordde met een code die deze integratie niet kent: {code}."
+    },
+    "unknown_device": {
+      "message": "Dat apparaat is geen Grohe Blue-kraan die is ingesteld en geladen."
+    },
+    "choose_device": {
+      "message": "Er is meer dan één Grohe Blue-kraan ingesteld. Kies de kraan."
+    },
+    "no_tap": {
+      "message": "Er is geen Grohe Blue-kraan ingesteld en geladen."
+    }
+  },
+  "selector": {
+    "water_type": {
+      "options": {
+        "still": "Plat",
+        "medium": "Licht bruisend",
+        "sparkling": "Bruisend"
+      }
+    }
+  },
+  "services": {
+    "dispense": {
+      "name": "Tappen",
+      "description": "Tapt een hoeveelheid plat, licht bruisend of bruisend water.",
+      "fields": {
+        "device_id": {
+          "name": "Kraan",
+          "description": "De kraan waaruit getapt wordt. Alleen nodig als er meer dan één is ingesteld."
+        },
+        "amount_ml": {
+          "name": "Hoeveelheid",
+          "description": "Hoeveel er getapt wordt, in milliliter."
+        },
+        "water_type": {
+          "name": "Watersoort",
+          "description": "Plat, licht bruisend of bruisend."
+        }
+      }
+    },
+    "stop": {
+      "name": "Stoppen",
+      "description": "Stopt het tappen.",
+      "fields": {
+        "device_id": {
+          "name": "Kraan",
+          "description": "De kraan die moet stoppen. Alleen nodig als er meer dan één is ingesteld."
+        }
+      }
+    }
+  }
+}

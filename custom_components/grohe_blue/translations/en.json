@@ -22,7 +22,7 @@
       },
       "appliance": {
         "title": "Choose the appliance",
-        "description": "Your Grohe account has more than one appliance with a key. Choose the one that is {name}. The key is checked on the tap before it is saved.",
+        "description": "Choose the appliance of your Grohe account that is {name}. The key is checked on the tap before it is saved; after an error, submit again.",
         "data": {
           "appliance": "Appliance"
         }
@@ -34,17 +34,17 @@
     },
     "error": {
       "invalid_auth": "The Grohe cloud did not accept the email and password.",
-      "cloud_unreachable": "The Grohe cloud could not be reached. Check the internet connection of Home Assistant; the tap itself needs none.",
-      "cloud_unexpected": "The Grohe cloud answered something unexpected. Log in once in the Grohe app, then try again.",
+      "cloud_unreachable": "The Grohe cloud could not be reached, or answered with an error. Check the internet connection of Home Assistant (the tap itself needs none), then try again.",
+      "cloud_unexpected": "The Grohe cloud answered something unexpected, or refused the request for now. Wait a few minutes and try again; if it keeps happening, log in once in the Grohe app first.",
       "no_appliances": "This Grohe account has no appliance with a Bluetooth key. Add the Grohe Blue Home to the account in the Grohe app first.",
       "invalid_key": "The tap refused the key of this appliance. Choose another appliance, or check that the tap belongs to this Grohe account.",
-      "timestamp_expired": "The tap refused the command because its time is off. Check that the clock of Home Assistant is correct.",
       "not_found": "No Bluetooth adapter or proxy sees the tap right now. Move a proxy closer, then try again.",
       "cannot_connect": "The tap did not accept a connection. Close the Grohe app on your phone: the tap takes one connection at a time. Then try again.",
       "no_response": "The tap did not answer. Try again."
     },
     "abort": {
       "already_configured": "This tap is already set up.",
+      "already_in_progress": "This tap is already being set up.",
       "no_devices_found": "No Grohe Blue Home is in reach of a Bluetooth adapter or proxy of Home Assistant.",
       "not_supported": "This device is not a Grohe Blue Home.",
       "reauth_successful": "The new key works. The tap is ready again.",
@@ -113,40 +113,46 @@
   },
   "exceptions": {
     "amount_out_of_range": {
-      "message": "{amount} ml is outside what the tap pours: {min} to {max} ml."
+      "message": "{amount} ml is outside what {name} pours: {min} to {max} ml."
+    },
+    "busy": {
+      "message": "{name} is busy with another command. Try again in a moment."
+    },
+    "still_pouring": {
+      "message": "{name} is still pouring. Press Stop first, or wait until the pour is done."
     },
     "not_found": {
-      "message": "No Bluetooth adapter or proxy sees the tap right now."
+      "message": "No Bluetooth adapter or proxy sees {name} right now. Check that the tap has power and that an adapter or proxy is within reach."
     },
     "connect_failed": {
-      "message": "The tap did not accept a connection. Is the Grohe app connected to it? The tap takes one connection at a time."
+      "message": "{name} did not accept a connection. Is the Grohe app on a phone connected to it? The tap takes one connection at a time."
     },
     "connection_lost": {
-      "message": "The connection to the tap broke before it answered."
+      "message": "The connection to {name} broke before it answered. Try again."
     },
     "no_response": {
-      "message": "The tap did not answer the command."
+      "message": "{name} did not answer the command. Try again."
     },
     "invalid_hmac": {
-      "message": "The tap refused the key. Fetch the key again: Home Assistant shows a repair for it."
+      "message": "{name} refused the key. This happens after the tap was paired again in the Grohe app. Fetch the key again: Home Assistant asks for it under Settings → Devices and services."
     },
     "timestamp_expired": {
-      "message": "The tap refused the command because its time is off. Check the clock of Home Assistant."
+      "message": "{name} refused the command because its clock and that of Home Assistant differ too much. Check the clock of Home Assistant; if that is right, the clock of the tap is off."
     },
     "guest_mode_disabled": {
-      "message": "The tap refused the command: guest mode is off."
+      "message": "{name} refused the command: guest mode is off."
     },
     "appliance_internal_error": {
-      "message": "The tap reported an internal error."
+      "message": "{name} reported an internal error."
     },
     "unknown_code": {
-      "message": "The tap answered with an unknown code: {code}."
+      "message": "{name} answered with a code this integration does not know: {code}."
     },
     "unknown_device": {
-      "message": "That device is not a loaded Grohe Blue tap."
+      "message": "That device is not a Grohe Blue tap that is set up and loaded."
     },
     "choose_device": {
-      "message": "More than one Grohe Blue tap is set up. Choose the device."
+      "message": "More than one Grohe Blue tap is set up. Choose the tap."
     },
     "no_tap": {
       "message": "No Grohe Blue tap is set up and loaded."

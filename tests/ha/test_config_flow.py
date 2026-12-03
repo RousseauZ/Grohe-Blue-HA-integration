@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+from typing import Any
 
+import pytest
 from homeassistant.config_entries import SOURCE_BLUETOOTH, SOURCE_USER
 from homeassistant.const import CONF_ADDRESS
 from homeassistant.core import HomeAssistant
@@ -15,7 +18,7 @@ from .conftest import ADDRESS, APPLIANCE_ID, mock_cloud, service_info
 LOGIN = {"email": "someone@example.com", "password": "secret"}
 
 
-async def discovered_flow(hass: HomeAssistant) -> dict:
+async def discovered_flow(hass: HomeAssistant, info: Any = None) -> dict:
     """Return the flow of a tap that Home Assistant's Bluetooth stack saw.
 
     Home Assistant starts it by itself, through the matcher in the manifest, but
@@ -30,7 +33,7 @@ async def discovered_flow(hass: HomeAssistant) -> dict:
     if not flows:
         return dict(
             await hass.config_entries.flow.async_init(
-                "grohe_blue", context={"source": SOURCE_BLUETOOTH}, data=service_info()
+                "grohe_blue", context={"source": SOURCE_BLUETOOTH}, data=info or service_info()
             )
         )
     assert len(flows) == 1 and flows[0]["context"]["source"] == SOURCE_BLUETOOTH
@@ -71,6 +74,26 @@ async def test_add_a_tap_from_the_list(hass: HomeAssistant, tap, in_reach, aiocl
     assert result["step_id"] == "cloud"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
     assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+@pytest.mark.parametrize(
+    ("advertised", "shown"),
+    [
+        (None, "Grohe Blue"),  # no name, as the reference saw the tap advertise
+        ("AA-BB-CC-DD-EE-01", "Grohe Blue"),  # the address as a name, as BlueZ gives it
+        ("GROHE Blue", "GROHE Blue"),
+    ],
+)
+async def test_a_tap_is_shown_by_its_name_or_as_grohe_blue(
+    hass: HomeAssistant, enable_bluetooth, advertised: str | None, shown: str
+) -> None:
+    info = service_info(name=advertised)
+    inject_bluetooth_service_info_bleak(hass, info)
+    flow = await discovered_flow(hass, info)
+    assert flow["context"]["title_placeholders"] == {"name": shown}
+    result = await hass.config_entries.flow.async_init("grohe_blue", context={"source": SOURCE_USER})
+    options = next(iter(result["data_schema"].schema.values())).config["options"]
+    assert options == [{"value": ADDRESS, "label": f"{shown} ({ADDRESS})"}]
 
 
 async def test_no_tap_in_reach(hass: HomeAssistant, enable_bluetooth) -> None:
@@ -126,6 +149,31 @@ async def test_the_key_is_checked_on_the_tap(hass: HomeAssistant, tap, in_reach,
     flow_id = await start_at_login(hass)
     result = await hass.config_entries.flow.async_configure(flow_id, LOGIN)
     assert result["step_id"] == "appliance" and result["errors"] == {"base": "invalid_key"}
+
+
+@pytest.mark.parametrize("code", [2, 3, 4])
+async def test_only_a_refused_key_fails_the_check(
+    hass: HomeAssistant, tap, in_reach, aioclient_mock, caplog: pytest.LogCaptureFixture, code: int
+) -> None:
+    # As in the reference's identity probe: any answer but INVALID_HMAC means that the tap knows the key.
+    tap.forced_code = code
+    mock_cloud(aioclient_mock)
+    flow_id = await start_at_login(hass)
+    with caplog.at_level(logging.WARNING):
+        result = await hass.config_entries.flow.async_configure(flow_id, LOGIN)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert "the tap answered the check with" in caplog.text
+
+
+@pytest.mark.parametrize("status", [401, 403, 429])
+async def test_a_dashboard_that_refuses_after_the_login(
+    hass: HomeAssistant, tap, in_reach, aioclient_mock, status: int
+) -> None:
+    # The password was accepted; the dashboard refusing, a rate limit for instance, is not a wrong password.
+    mock_cloud(aioclient_mock, dashboard_status=status)
+    flow_id = await start_at_login(hass)
+    result = await hass.config_entries.flow.async_configure(flow_id, LOGIN)
+    assert result["errors"] == {"base": "cloud_unexpected"} and tap.received == []
 
 
 async def test_the_grohe_app_holds_the_connection(hass: HomeAssistant, tap, in_reach, aioclient_mock) -> None:

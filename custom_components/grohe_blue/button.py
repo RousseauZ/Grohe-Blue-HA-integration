@@ -11,7 +11,8 @@ from .const import WATER_TYPES
 from .coordinator import GroheBlueConfigEntry, GroheBlueCoordinator
 from .entity import GroheBlueEntity
 
-# One command at a time is all the tap takes; the session queues them anyway.
+# The session sends one command at a time itself: it refuses a dispense while another command
+# is on its way, and lets a stop wait for it.
 PARALLEL_UPDATES = 0
 
 

@@ -45,7 +45,7 @@ def _coordinator(hass: HomeAssistant, call: ServiceCall) -> GroheBlueCoordinator
     device_id = call.data.get(ATTR_DEVICE_ID)
     if device_id:
         device = dr.async_get(hass).async_get(device_id)
-        chosen = [entry for entry in entries if device is not None and entry.entry_id in device.config_entries]
+        chosen = [entry for entry in entries if device is not None and entry.entry_id == device.config_entry_id]
         if not chosen:
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="unknown_device")
         return chosen[0].runtime_data

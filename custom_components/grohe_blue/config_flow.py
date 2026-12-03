@@ -59,11 +59,24 @@ def is_grohe_blue(info: bluetooth.BluetoothServiceInfoBleak) -> bool:
     return SERVICE_UUID in (uuid.lower() for uuid in info.service_uuids)
 
 
+def tap_name(info: bluetooth.BluetoothServiceInfoBleak) -> str:
+    """Return the name a tap advertises, or "Grohe Blue".
+
+    The reference saw the tap advertise no name at all (ARCHITECTURE.md); Home
+    Assistant then gives its address as the name.
+    """
+    name = info.name
+    if not name or name.replace("-", ":").upper() == info.address.upper():
+        return "Grohe Blue"
+    return name
+
+
 async def async_check_key(hass: Any, address: str, name: str, credentials: Credentials) -> str | None:
     """Send a stop command signed with the key, as grohe_blue_dial's identity probe does; return an error key or None.
 
-    A stop is harmless when nothing pours. Any answer but INVALID_HMAC means
-    that the tap knows the key, as in the reference.
+    A stop is harmless when nothing pours. As in the reference, any answer but
+    INVALID_HMAC means that the tap knows the key: a refusal for another reason,
+    such as the time, comes after the key was accepted.
     """
     session = make_session(hass, address, name, credentials)
     try:
@@ -81,8 +94,8 @@ async def async_check_key(hass: Any, address: str, name: str, credentials: Crede
         await session.close()
     if response.code == ResponseCode.INVALID_HMAC:
         return "invalid_key"
-    if response.code == ResponseCode.TIMESTAMP_EXPIRED:
-        return "timestamp_expired"
+    if not response.success:
+        LOGGER.warning("The key of %s works, but the tap answered the check with %s", name, response.name)
     return None
 
 
@@ -106,7 +119,7 @@ class GroheBlueConfigFlow(ConfigFlow, domain=DOMAIN):
         if not is_grohe_blue(discovery_info):
             return self.async_abort(reason="not_supported")
         self._address = discovery_info.address
-        self._name = discovery_info.name or "Grohe Blue"
+        self._name = tap_name(discovery_info)
         self.context["title_placeholders"] = {"name": self._name}
         return await self.async_step_bluetooth_confirm()
 
@@ -114,7 +127,6 @@ class GroheBlueConfigFlow(ConfigFlow, domain=DOMAIN):
         """Ask whether to add the tap that was found."""
         if user_input is not None:
             return await self.async_step_cloud()
-        self._set_confirm_only()
         return self.async_show_form(step_id="bluetooth_confirm", description_placeholders={"name": self._name})
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -129,7 +141,7 @@ class GroheBlueConfigFlow(ConfigFlow, domain=DOMAIN):
 
         current = self._async_current_ids(include_ignore=False)
         self._found = {
-            info.address: info.name or "Grohe Blue"
+            info.address: tap_name(info)
             for info in bluetooth.async_discovered_service_info(self.hass, connectable=True)
             if is_grohe_blue(info) and info.address not in current
         }
@@ -172,9 +184,11 @@ class GroheBlueConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             try:
                 fetched = await self._async_fetch(user_input[CONF_EMAIL].strip(), user_input[CONF_PASSWORD])
-            except CloudAuthError:
+            except CloudAuthError as err:
+                LOGGER.debug("The Grohe login failed: %s", err)
                 errors["base"] = "invalid_auth"
-            except CloudConnectionError:
+            except CloudConnectionError as err:
+                LOGGER.warning("The Grohe cloud could not be reached: %s", err)
                 errors["base"] = "cloud_unreachable"
             except CloudError as err:
                 LOGGER.warning("The Grohe cloud answered something unexpected: %s", err)

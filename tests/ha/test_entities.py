@@ -62,6 +62,21 @@ async def test_the_connection_is_released_after_the_pour(hass: HomeAssistant, se
     assert state(hass, CONNECTED) == "off" and tap.disconnects == 1
 
 
+async def test_no_second_pour_while_the_first_runs_but_stop_always_goes_out(hass: HomeAssistant, setup, tap) -> None:
+    await setup()
+    await press(hass, "button.kitchen_dispense_still")
+    with pytest.raises(HomeAssistantError) as raised:
+        await press(hass, "button.kitchen_dispense_sparkling")
+    assert raised.value.translation_key == "still_pouring"
+    assert raised.value.translation_placeholders == {"name": "Kitchen"}
+    # Refused before anything was sent: the last result is still the tap's answer to the first pour.
+    assert state(hass, LAST_RESULT) == "success"
+    assert hass.states.get(LAST_RESULT).attributes["water_type"] == "still"
+    await press(hass, "button.kitchen_stop")
+    await press(hass, "button.kitchen_dispense_sparkling")
+    assert [text.split(":")[2:4] for text in tap.received] == [["500", "1"], ["0", "0"], ["500", "3"]]
+
+
 async def test_the_dispense_action(hass: HomeAssistant, setup, tap) -> None:
     await setup()
     await hass.services.async_call("grohe_blue", "dispense", {"amount_ml": 1500, "water_type": "medium"}, blocking=True)
@@ -70,7 +85,7 @@ async def test_the_dispense_action(hass: HomeAssistant, setup, tap) -> None:
     assert tap.received[-1].split(":")[2:4] == ["0", "0"]
 
 
-async def test_the_actions_take_a_device(hass: HomeAssistant, setup, tap) -> None:
+async def test_the_actions_take_a_device(hass: HomeAssistant, setup, tap, caplog: pytest.LogCaptureFixture) -> None:
     entry = await setup()
     device = dr.async_get(hass).async_get_device_by_identifier(("grohe_blue", ADDRESS), entry.entry_id)
     await hass.services.async_call(
@@ -80,6 +95,8 @@ async def test_the_actions_take_a_device(hass: HomeAssistant, setup, tap) -> Non
     with pytest.raises(ServiceValidationError) as raised:
         await hass.services.async_call("grohe_blue", "stop", {"device_id": "nope"}, blocking=True)
     assert raised.value.translation_key == "unknown_device"
+    # No use of what Home Assistant has deprecated, such as DeviceEntry.config_entries.
+    assert "Detected that custom integration" not in caplog.text
 
 
 @pytest.mark.parametrize("data", [{"amount_ml": 50, "water_type": "still"}, {"amount_ml": 500, "water_type": "hot"}])

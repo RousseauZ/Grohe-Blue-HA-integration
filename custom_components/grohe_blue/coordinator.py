@@ -18,6 +18,7 @@ from homeassistant.util import dt as dt_util
 from .bluelink import (
     MAX_AMOUNT_ML,
     MIN_AMOUNT_ML,
+    BusyError,
     ConnectError,
     ConnectionLostError,
     Credentials,
@@ -28,6 +29,7 @@ from .bluelink import (
     ResponseCode,
     Session,
     SessionOptions,
+    StillPouringError,
     WaterType,
 )
 from .bluelink.session import Connector, bleak_connect
@@ -117,6 +119,14 @@ class GroheBlueCoordinator(DataUpdateCoordinator[LastResult | None]):
         """
         return self.present or self.session.connected
 
+    async def _async_update_data(self) -> LastResult | None:
+        """Answer a request to refresh, such as homeassistant.update_entity, with what is known.
+
+        Nothing is asked of the tap: it reports nothing by itself, and a command
+        would hold its only connection.
+        """
+        return self.data
+
     @callback
     def async_start(self) -> None:
         """Follow whether an adapter or proxy sees the tap."""
@@ -147,14 +157,12 @@ class GroheBlueCoordinator(DataUpdateCoordinator[LastResult | None]):
     async def async_dispense(self, amount_ml: int, water_type: WaterType) -> None:
         """Pour, or raise an error that says why the tap did not."""
         if not MIN_AMOUNT_ML <= amount_ml <= MAX_AMOUNT_ML:
-            raise ServiceValidationError(
-                translation_domain=DOMAIN,
-                translation_key="amount_out_of_range",
-                translation_placeholders={
-                    "amount": str(amount_ml),
-                    "min": str(MIN_AMOUNT_ML),
-                    "max": str(MAX_AMOUNT_ML),
-                },
+            raise self._error(
+                "amount_out_of_range",
+                ServiceValidationError,
+                amount=str(amount_ml),
+                min=str(MIN_AMOUNT_ML),
+                max=str(MAX_AMOUNT_ML),
             )
         name = water_type.name.lower()
         LOGGER.info("%s: dispensing %d ml %s", self.config_entry.title, amount_ml, name)
@@ -185,22 +193,26 @@ class GroheBlueCoordinator(DataUpdateCoordinator[LastResult | None]):
 
         try:
             response: Response = await call
+        except StillPouringError as err:  # refused before anything was sent: not a result of the tap
+            raise self._error("still_pouring") from err
+        except BusyError as err:
+            raise self._error("busy") from err
         except DeviceNotFoundError as err:
             record("not_found")
-            raise self.error("not_found") from err
+            raise self._error("not_found") from err
         except ConnectError as err:
             record("connect_failed")
-            raise self.error("connect_failed") from err
+            raise self._error("connect_failed") from err
         except ConnectionLostError as err:
             record("connection_lost")
-            raise self.error("connection_lost") from err
+            raise self._error("connection_lost") from err
         except NoResponseError as err:
             record("no_response")
-            raise self.error("no_response") from err
+            raise self._error("no_response") from err
         except CredentialsError as err:
             record("invalid_hmac")
             self.config_entry.async_start_reauth(self.hass)
-            raise self.error("invalid_hmac") from err
+            raise self._error("invalid_hmac") from err
 
         result = result_name(response)
         record(result, response)
@@ -210,14 +222,18 @@ class GroheBlueCoordinator(DataUpdateCoordinator[LastResult | None]):
         if response.code == ResponseCode.INVALID_HMAC:
             # The key no longer fits, most likely because the tap was paired again in the Grohe app.
             self.config_entry.async_start_reauth(self.hass)
-        if result in {"invalid_hmac", "timestamp_expired", "guest_mode_disabled", "appliance_internal_error"}:
-            raise self.error(result)
-        raise self.error("unknown_code", code=str(response.code))
+        if result == "unknown_code":
+            raise self._error("unknown_code", code=str(response.code))
+        raise self._error(result)  # the name of a known response code, such as "guest_mode_disabled"
 
-    def error(self, key: str, **placeholders: str) -> HomeAssistantError:
-        """Return an error with a translated message."""
-        return HomeAssistantError(
-            translation_domain=DOMAIN, translation_key=key, translation_placeholders=placeholders or None
+    def _error(
+        self, key: str, kind: type[HomeAssistantError] = HomeAssistantError, **placeholders: str
+    ) -> HomeAssistantError:
+        """Return an error whose translated message names the tap."""
+        return kind(
+            translation_domain=DOMAIN,
+            translation_key=key,
+            translation_placeholders={"name": self.config_entry.title, **placeholders},
         )
 
     async def async_shutdown(self) -> None:

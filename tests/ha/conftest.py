@@ -70,11 +70,15 @@ if not collect_ignore_glob:
 
     FAST = SessionOptions(response_timeout=0.3, idle_disconnect=0.05, dispense_margin=0.1)
 
-    def service_info(address: str = ADDRESS, name: str = "GROHE Blue", uuids: list[str] | None = None) -> Any:
-        """Return an advertisement of a tap, as an adapter or proxy reports it."""
+    def service_info(address: str = ADDRESS, name: str | None = None, uuids: list[str] | None = None) -> Any:
+        """Return an advertisement of a tap, as an adapter or proxy reports it.
+
+        Without ``name`` the advertisement has none, as the reference saw the tap's
+        (ARCHITECTURE.md); Home Assistant then gives the address as the name.
+        """
         uuids = [SERVICE_UUID] if uuids is None else uuids
         return BluetoothServiceInfoBleak(
-            name=name,
+            name=name or address,
             address=address,
             rssi=-60,
             manufacturer_data={},
