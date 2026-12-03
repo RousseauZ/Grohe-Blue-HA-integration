@@ -1,7 +1,8 @@
-"""A restart, Home Assistant stopping, a refresh on request, and a tap that is out of reach."""
+"""A restart, Home Assistant stopping, a refresh on request, a stopped automation, and a tap that is out of reach."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 import pytest
@@ -90,6 +91,25 @@ async def test_a_refresh_on_request_asks_nothing_of_the_tap(
     )
     await hass.async_block_till_done()
     assert len(tap.received) == 1 and state(hass, LAST_RESULT) == "success"
+    assert not [record for record in caplog.records if record.levelno >= logging.ERROR]
+
+
+async def test_a_script_stopped_while_the_tap_does_not_answer_logs_no_error(
+    hass: HomeAssistant, setup, tap, caplog: pytest.LogCaptureFixture
+) -> None:
+    entry = await setup()
+    script = {"sequence": [{"action": "button.press", "target": {"entity_id": STOP}}]}
+    assert await async_setup_component(hass, "script", {"script": {"stop_tap": script}})
+    tap.answers = False
+    await hass.services.async_call("script", "turn_on", {"entity_id": "script.stop_tap"})
+    while not tap.received:
+        await asyncio.sleep(0.005)
+    # Stopping the script cancels its press while the stop waits for the tap's answer.
+    await hass.services.async_call("script", "turn_off", {"entity_id": "script.stop_tap"}, blocking=True)
+    assert entry.runtime_data.session.counters.cancelled == 1
+    await asyncio.sleep(0.2)  # the short wait after a stop passes, and the link goes without an answer
+    await hass.async_block_till_done()
+    assert state(hass, CONNECTED) == "off"
     assert not [record for record in caplog.records if record.levelno >= logging.ERROR]
 
 

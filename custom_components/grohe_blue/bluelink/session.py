@@ -270,12 +270,15 @@ class Session:
                 raise ConnectionLostError(f"the connection to {self.name} broke: {type(err).__name__}") from err
             try:
                 async with asyncio.timeout(self.options.response_timeout):
-                    # Shielded: when the caller goes away, the answer still finds this future (see _abandon).
-                    response = await asyncio.shield(future)
+                    # Waited for, not cancelled with the caller: when the caller goes away, the answer
+                    # still finds this future (see _abandon). Not asyncio.shield: from Python 3.14 on,
+                    # it reports an error set on the future after that as one that nobody handled.
+                    await asyncio.wait([future])
             except TimeoutError as err:
                 self.counters.no_response += 1
                 self.counters.last_error = "no_response"
                 raise NoResponseError(f"{self.name} did not answer the {label} command") from err
+            response = future.result()  # the answer, or the ConnectionLostError of a lost link
         except asyncio.CancelledError:
             self._abandon(future, pour)
             raise

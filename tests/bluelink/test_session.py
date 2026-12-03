@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import dataclasses
 import gc
+from collections.abc import Awaitable, Iterator
 from typing import Any
 
 import pytest
@@ -32,6 +34,28 @@ def session_for(tap: FakeTap, *, key: str = KEY, device: Any = DEVICE, **options
     return Session(
         "Kitchen", lambda: device, Credentials(USER_ID, key), connect=tap.connect, options=opts, clock=lambda: NOW
     )
+
+
+@contextlib.contextmanager
+def loop_reports() -> Iterator[list[str]]:
+    """Collect what reaches the event loop's exception handler, such as an error that nobody took."""
+    loop = asyncio.get_running_loop()
+    previous = loop.get_exception_handler()
+    reported: list[str] = []
+    loop.set_exception_handler(lambda _loop, context: reported.append(context["message"]))
+    try:
+        yield reported
+    finally:
+        loop.set_exception_handler(previous)
+
+
+async def cancel_after(delay: float, command: Awaitable[Any]) -> None:
+    """Start a command and cancel it after a while, as a stopped automation does; it must not be done by then."""
+    task = asyncio.ensure_future(command)
+    await asyncio.sleep(delay)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
 
 
 async def test_dispense_connects_sends_one_signed_command_and_returns_the_answer() -> None:
@@ -218,14 +242,45 @@ async def test_a_link_that_breaks_while_waiting_for_the_answer() -> None:
 async def test_a_link_lost_during_the_write_leaves_no_unseen_error_and_counts_once() -> None:
     tap = FakeTap(break_on_write=True)
     session = session_for(tap)
-    unseen: list[str] = []
-    asyncio.get_running_loop().set_exception_handler(lambda _loop, context: unseen.append(context["message"]))
-    with pytest.raises(ConnectionLostError):
-        await session.stop()
-    gc.collect()
-    await asyncio.sleep(0)
+    with loop_reports() as unseen:
+        with pytest.raises(ConnectionLostError):
+            await session.stop()
+        gc.collect()
+        await asyncio.sleep(0)
     assert unseen == []
     assert session.counters.connection_lost == 1
+
+
+@pytest.mark.parametrize(
+    ("command", "ending"),
+    [
+        ("stop", "short_wait"),
+        ("stop", "lost_link"),
+        ("stop", "release"),
+        ("stop", "close"),
+        ("dispense", "lost_link"),
+        ("dispense", "close"),
+    ],
+)
+async def test_a_cancelled_command_that_gets_no_answer_leaves_no_unseen_error(command: str, ending: str) -> None:
+    # Its caller went away while it waited, and the link then goes without an answer. The error that ends
+    # the wait must not reach the loop as unhandled, as it did through asyncio.shield on Python 3.14
+    # (on Python 3.13 this passes either way).
+    tap = FakeTap(answers=False)
+    session = session_for(tap, response_timeout=1.0)
+    with loop_reports() as unseen:
+        await cancel_after(0.02, session.stop() if command == "stop" else session.dispense(100, WaterType.STILL))
+        if ending == "short_wait":
+            await asyncio.sleep(0.1)  # a stop's short wait (0.05 s) passes, and the link with it
+        elif ending == "lost_link":
+            tap.drop()
+        elif ending == "release":
+            await session.release()
+        await session.close()
+        gc.collect()
+        await asyncio.sleep(0)
+    assert unseen == []
+    assert session.counters.cancelled == 1 and not session.connected
 
 
 async def test_a_command_cancelled_while_waiting_for_its_answer_still_lets_go_of_the_tap() -> None:
