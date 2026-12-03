@@ -76,10 +76,10 @@ class Credentials:
     def key_bytes(self) -> bytes:
         """Return the decoded preshared key; ValueError when it is not base64."""
         try:
-            # Differs in form from mbedtls_base64_decode in the reference, on purpose: whitespace
-            # anywhere is dropped (mbedtls allows it only at line ends), and a key with missing
-            # or extra padding is refused (mbedtls drops its last bits, so the tap would refuse
-            # the signature anyway). The key comes from the Grohe dashboard verbatim.
+            # Read differently from mbedtls_base64_decode in the reference, on purpose: whitespace
+            # is dropped wherever it stands, and a key with missing or surplus padding is refused,
+            # although the reference's decoder accepts some such keys. The key comes from the
+            # Grohe dashboard verbatim, so neither should occur.
             return base64.b64decode("".join(self.preshared_key.split()), validate=True)
         except (binascii.Error, ValueError) as err:
             raise ValueError("the preshared key is not valid base64") from err

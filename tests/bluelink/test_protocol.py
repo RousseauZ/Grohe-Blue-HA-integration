@@ -54,7 +54,7 @@ def test_whitespace_in_the_key_is_dropped_more_widely_than_by_the_reference() ->
 
 @pytest.mark.parametrize("key", [KEY.rstrip("="), KEY + "=="])
 def test_a_key_with_wrong_padding_is_refused(key: str) -> None:
-    # mbedtls would decode these into other bytes than the key, which the tap would refuse.
+    # Stricter than the reference, whose decoder accepts some of these: the port takes only canonical base64.
     with pytest.raises(ValueError, match="base64"):
         build_stop(Credentials(USER_ID, key), 1764684000)
 
