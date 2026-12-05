@@ -1,0 +1,54 @@
+name: Bug report
+description: Something does not work the way the README says
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. **Never post your password or a login token.** The diagnostics download leaves out your email address, the token, and the id, name and serial number of the tap.
+  - type: input
+    id: version
+    attributes:
+      label: Version of the integration
+      description: Settings → Devices & services → Grohe Blue Home, or the page of the integration in HACS.
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: input
+    id: home-assistant
+    attributes:
+      label: Version of Home Assistant
+      placeholder: "2026.11.2"
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: last-result
+    attributes:
+      label: The "Last result" sensor
+      description: Only when the problem is about pouring water. Copy its state and attributes (Developer tools → States).
+      render: yaml
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: Settings → Devices & services → Grohe Blue Home → ⋮ → Download diagnostics. Drag the file into this box.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log
+      description: |
+        Lines from the log of Home Assistant that mention `grohe_blue`. With debug logging they say more:
+
+        ```yaml
+        logger:
+          logs:
+            custom_components.grohe_blue: debug
+        ```
+      render: text

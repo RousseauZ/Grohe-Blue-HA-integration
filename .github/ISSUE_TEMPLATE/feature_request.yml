@@ -1,0 +1,19 @@
+name: Feature request
+description: An idea for the integration
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Some things are out of scope on purpose: Bluetooth (the tap is on Wi-Fi), other Grohe devices (the [Grohe Smarthome integration](https://github.com/Flo-Schilli/ha-grohe_smarthome) covers more), and polling the cloud faster (it limits requests).
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do that you cannot do now?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to see?
+      description: If you know that the Grohe cloud offers it, say where you saw that.

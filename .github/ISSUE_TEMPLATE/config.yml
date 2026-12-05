@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Grohe Sense or Grohe Blue Professional
+    url: https://github.com/Flo-Schilli/ha-grohe_smarthome
+    about: This integration is only for the Grohe Blue Home. The Grohe Smarthome integration covers more devices.
+  - name: A question about Home Assistant itself
+    url: https://community.home-assistant.io/
+    about: Questions about dashboards, automations and the like are best asked in the Home Assistant community.
