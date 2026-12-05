@@ -122,10 +122,14 @@ class GroheBlueCoordinator(DataUpdateCoordinator[Appliance]):
         return appliance
 
     async def _async_request_measurement(self, appliance: Appliance) -> None:
-        """Ask the tap to measure, and give it a moment to report. The tap is not asked in vain: a failure is not an error."""
+        """Ask the tap to measure, and give it a moment to report.
+
+        The request is a courtesy, so most failures are not an error: the dashboard is read all the same. A login that
+        ended and a cloud that holds requests back are passed on: asking the cloud for more would not help.
+        """
         try:
             await self.client.async_request_measurement(appliance)
-        except CloudAuthError:
+        except (CloudAuthError, CloudThrottledError):
             raise
         except CloudError as err:
             LOGGER.debug("%s: the request for a measurement failed: %s", self.config_entry.title, err)

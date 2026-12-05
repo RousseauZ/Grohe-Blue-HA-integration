@@ -374,7 +374,9 @@ async def serve(directory: Path, cloud: FakeCloud | None = None) -> AsyncIterato
     """Run the stand-in on a free port of 127.0.0.1 for the length of the block."""
     cloud = cloud or FakeCloud()
     server_tls, client_tls = certificate(directory)
-    runner = web.AppRunner(cloud.app(), shutdown_timeout=1.0)
+    runner = web.AppRunner(
+        cloud.app(), shutdown_timeout=1.0, access_log=None
+    )  # its time format breaks when time is frozen
     await runner.setup()
     try:
         site = web.TCPSite(runner, "127.0.0.1", 0, ssl_context=server_tls)

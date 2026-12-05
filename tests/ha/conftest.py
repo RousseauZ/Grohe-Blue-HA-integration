@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -101,3 +102,17 @@ def state(hass: Any, entity_id: str) -> str:
     found = hass.states.get(entity_id)
     assert found is not None, f"{entity_id} does not exist"
     return str(found.state)
+
+
+async def poll(hass: Any, freezer: Any, minutes: float = 15) -> None:
+    """Let a number of minutes (and a second, for the little delay that Home Assistant adds) pass, and wait until done."""
+    from pytest_homeassistant.common import async_fire_time_changed
+
+    freezer.tick(timedelta(minutes=minutes, seconds=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def press(hass: Any, entity_id: str) -> None:
+    """Press a button, and wait for the command to be done."""
+    await hass.services.async_call("button", "press", {"entity_id": entity_id}, blocking=True)
