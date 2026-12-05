@@ -2,6 +2,28 @@
 
 Every version below becomes a GitHub release once it is on `main`, and HACS offers it as an update.
 
+## 0.2.0
+
+The tap is on Wi-Fi, so the integration now talks to it through the Grohe cloud, the way the Grohe app does. This replaces the Bluetooth version of 0.1.0.
+
+### Changed (read this when you update from 0.1.0)
+
+- Bluetooth is gone. No adapter or ESPHome proxy is used any more, and the Bluetooth key and user id are no longer stored.
+- A tap that was set up with 0.1.0 keeps its device, its three dispense buttons, the amount and the last result. It has no login yet, so Home Assistant asks for your Grohe account once (a repair under Settings → Devices & services).
+- Removed: the Stop button, the action `grohe_blue.stop` and the "Connected" sensor. No stop command for the cloud is known, and there is no Bluetooth connection to show.
+- "Last result" has other states now: accepted, tap offline, refused, held back, cloud not reachable and login required. The cloud says whether it took a command, not whether the tap poured.
+- The amount range of 100 to 2000 ml is still the one of the Bluetooth dial. The cloud's own limits are not documented.
+
+### Added
+
+- Log in with the Grohe account. Home Assistant keeps a login token and renews it by itself; the password is not stored.
+- Updates every 15 minutes (1 to 120 minutes in the options). Before each update the tap is asked for a fresh measurement; an option switches that off.
+- Sensors for the filter and the CO₂ that are left (in percent) and for the time of the last measurement, and binary sensors for "Online" and "Update available".
+- A dispense command is not sent to a tap that the cloud reports as offline.
+- A cloud that holds requests back does not make the tap unavailable: the last values stay, and Home Assistant asks less often until the cloud answers again.
+- Diagnostics without the email address, the login token, or the id and serial number of the tap.
+- Texts in English and Dutch.
+
 ## 0.1.0
 
 - First version: local control of a Grohe Blue Home over Bluetooth LE, through a Bluetooth adapter or an ESPHome Bluetooth proxy, with no Grohe cloud at runtime.
