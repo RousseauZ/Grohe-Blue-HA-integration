@@ -20,11 +20,33 @@ from html.parser import HTMLParser
 from urllib.parse import urljoin
 
 import aiohttp
+from yarl import URL
 
-from .const import LOGIN_URL
+from .const import BASE_URL, LOGIN_URL
 from .errors import CloudAuthError, CloudResponseError
 from .http import failure, request
 from .models import Tokens, tokens_from_response
+
+_GROHE = URL(BASE_URL)
+
+
+def on_grohe_server(url: str) -> bool:
+    """Return whether an address is on the Grohe server, over https.
+
+    The password goes to the address of the login form, and the code of the login to the address of the
+    ``ondus://`` redirect. Neither may go anywhere else, whatever a page or a redirect says.
+    """
+    try:
+        target = URL(url)
+    except ValueError:
+        return False
+    return (
+        target.scheme == _GROHE.scheme
+        and target.host == _GROHE.host
+        and target.port == _GROHE.port
+        and target.user is None
+        and target.password is None
+    )
 
 
 class _FormParser(HTMLParser):
@@ -56,10 +78,13 @@ async def async_login(session: aiohttp.ClientSession, email: str, password: str)
     page = await request(session, "GET", LOGIN_URL)
     if page.status != 200:
         raise failure(page, "the login page")
+    target = form_action(page.text, page.url)
+    if not on_grohe_server(target):
+        raise CloudResponseError("the login form points to another server than the Grohe cloud: nothing was sent")
     answer = await request(
         session,
         "POST",
-        form_action(page.text, page.url),
+        target,
         data={"username": email, "password": password},
         headers={"Referer": LOGIN_URL},
         allow_redirects=False,
@@ -67,6 +92,8 @@ async def async_login(session: aiohttp.ClientSession, email: str, password: str)
     location = answer.headers.get("Location", "")
     if answer.status in (301, 302, 303) and location.startswith("ondus://"):
         tokens_url = "https://" + location.removeprefix("ondus://")
+        if not on_grohe_server(tokens_url):
+            raise CloudResponseError("the login redirect points to another server than the Grohe cloud")
     elif answer.status in (200, 401, 403):
         # Keycloak shows the form again, with an error, when the password is wrong.
         raise CloudAuthError("the Grohe cloud did not accept the email and password")

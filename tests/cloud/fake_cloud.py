@@ -153,6 +153,8 @@ class FakeCloud:
         self.refresh_tokens: dict[str, str] = {}  # the refresh tokens that work now
         self.access_tokens: set[str] = set()  # the access tokens that work now
         self.expires_in = 3600
+        self.form_action = ACTION  # where the login form says that it is to be posted
+        self.token_location = f"ondus://{HOST}/v3/iot/oidc/token?code=c"  # where the login sends the person after it
         self.invalid_token: Failure = Failure(status=401)  # what a request with a token that does not work gets
         self.command_delay = 0.0
         self.running_commands = 0
@@ -284,7 +286,7 @@ class FakeCloud:
         # The cookie of the redirect is checked where Keycloak checks its cookies: when the form comes back.
         response = web.Response(
             content_type="text/html",
-            text=f'<html><form id="kc-form-login" action="{ACTION}" method="post"></form></html>',
+            text=f'<html><form id="kc-form-login" action="{self.form_action}" method="post"></form></html>',
         )
         response.set_cookie("AUTH_SESSION_ID", "s.keycloak-0", path=f"{REALM}/", secure=True, httponly=True)
         return response
@@ -300,7 +302,7 @@ class FakeCloud:
             return web.Response(status=400, text="Unexpected request")
         if form.get("password") != self.password:
             return web.Response(content_type="text/html", text="<form action='x'>Invalid username or password.</form>")
-        return web.Response(status=302, headers={"Location": f"ondus://{HOST}/v3/iot/oidc/token?code=c"})
+        return web.Response(status=302, headers={"Location": self.token_location})
 
     async def _token(self, request: web.Request) -> web.StreamResponse:
         if (answer := await self._enter("token", request)) is not None:

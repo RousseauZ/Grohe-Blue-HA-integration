@@ -108,3 +108,49 @@ async def test_the_password_is_not_in_any_error(tmp_path: Path) -> None:
         with pytest.raises(CloudConnectionError) as raised:
             await async_login(session, EMAIL, PASSWORD)
     assert PASSWORD not in repr(raised.value) and EMAIL not in repr(raised.value)
+
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        "https://evil.example/login-actions/authenticate",
+        "http://idp2-apigw.cloud.grohe.com/v1/sso/auth/realms/idm-apigw/login-actions/authenticate",
+        "https://idp2-apigw.cloud.grohe.com.evil.example/authenticate",
+        "https://idp2-apigw.cloud.grohe.com@evil.example/authenticate",
+        "https://idp2-apigw.cloud.grohe.com:8443/authenticate",
+        "https://someone:secret@idp2-apigw.cloud.grohe.com/authenticate",
+        "//evil.example/authenticate",
+        "javascript:alert(1)",
+    ],
+    ids=["other host", "plain http", "suffix", "userinfo", "other port", "credentials", "no scheme", "no address"],
+)
+async def test_the_password_goes_only_to_the_grohe_server(tmp_path: Path, action: str) -> None:
+    async with serve(tmp_path) as cloud, cloud.session(cookies=True) as session:
+        cloud.form_action = action
+        with pytest.raises(CloudResponseError, match="another server"):
+            await async_login(session, EMAIL, PASSWORD)
+        assert [seen.endpoint for seen in cloud.requests] == ["login"]  # nothing was posted
+
+
+async def test_a_form_with_a_relative_action_is_posted_to_the_grohe_server(tmp_path: Path) -> None:
+    async with serve(tmp_path) as cloud, cloud.session(cookies=True) as session:
+        cloud.form_action = "/v1/sso/auth/realms/idm-apigw/login-actions/authenticate?session_code=a&amp;tab_id=b"
+        tokens = await async_login(session, EMAIL, PASSWORD)
+    assert tokens.refresh_token == "refresh-1" and cloud.count("authenticate") == 1
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        "ondus://evil.example/v3/iot/oidc/token?code=c",
+        "ondus://idp2-apigw.cloud.grohe.com@evil.example/v3/iot/oidc/token?code=c",
+        "ondus://idp2-apigw.cloud.grohe.com:8443/v3/iot/oidc/token?code=c",
+    ],
+    ids=["other host", "userinfo", "other port"],
+)
+async def test_the_login_code_goes_only_to_the_grohe_server(tmp_path: Path, location: str) -> None:
+    async with serve(tmp_path) as cloud, cloud.session(cookies=True) as session:
+        cloud.token_location = location
+        with pytest.raises(CloudResponseError, match="another server"):
+            await async_login(session, EMAIL, PASSWORD)
+        assert cloud.count("authenticate") == 1 and cloud.count("token") == 0
