@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Final
 
-from .bluelink import WaterType
+from .cloud import WaterType
 
 DOMAIN: Final = "grohe_blue"
 LOGGER = logging.getLogger(__package__)
@@ -13,13 +13,23 @@ LOGGER = logging.getLogger(__package__)
 MANUFACTURER: Final = "Grohe"
 MODEL: Final = "Blue Home"
 
-CONF_USER_ID: Final = "user_id"
-CONF_PRESHARED_KEY: Final = "preshared_key"
+# What a config entry holds: the Grohe login's refresh token (the cloud replaces it at every refresh, so it is
+# stored again each time), and which appliance of the account the entry is for. The password is never stored.
+CONF_REFRESH_TOKEN: Final = "refresh_token"
 CONF_APPLIANCE_ID: Final = "appliance_id"
 
-# What a new tap pours until the amount is changed: the dial's starting amount (dial_state.hpp).
+# The options.
+CONF_SCAN_INTERVAL: Final = "scan_interval"
+CONF_REQUEST_MEASUREMENT: Final = "request_measurement"
+DEFAULT_SCAN_INTERVAL_MIN: Final = 15
+MIN_SCAN_INTERVAL_MIN: Final = 1
+MAX_SCAN_INTERVAL_MIN: Final = 120
+
+# The amount the buttons pour until it is changed, and what the amount and the action accept. The range is
+# the one of the Bluetooth dial that this project started from; the cloud's own limits are not documented.
 DEFAULT_AMOUNT_ML: Final = 500
-# The amount entity and the action move in steps of this many millilitres, as the dial's own action does.
+MIN_AMOUNT_ML: Final = 100
+MAX_AMOUNT_ML: Final = 2000
 AMOUNT_STEP_ML: Final = 10
 
 WATER_TYPES: Final = {
@@ -28,23 +38,11 @@ WATER_TYPES: Final = {
     "sparkling": WaterType.SPARKLING,
 }
 
-# The states of the sensor "Last result": the response codes of the appliance,
-# and what can go wrong before the appliance answers at all.
-RESULT_OPTIONS: Final = [
-    "success",
-    "invalid_hmac",
-    "timestamp_expired",
-    "guest_mode_disabled",
-    "appliance_internal_error",
-    "unknown_code",
-    "not_found",
-    "connect_failed",
-    "connection_lost",
-    "no_response",
-]
+# The states of the sensor "Last result": what became of the last dispense command. "accepted" means that the
+# cloud took the command. It does not mean that the tap poured: the cloud does not say.
+RESULT_OPTIONS: Final = ["accepted", "offline", "rejected", "throttled", "unreachable", "login_required"]
 
 SERVICE_DISPENSE: Final = "dispense"
-SERVICE_STOP: Final = "stop"
 ATTR_DEVICE_ID: Final = "device_id"
 ATTR_AMOUNT: Final = "amount_ml"
 ATTR_WATER_TYPE: Final = "water_type"

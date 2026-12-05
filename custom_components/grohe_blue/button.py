@@ -1,4 +1,4 @@
-"""Buttons that pour still, medium or sparkling water, and one that stops."""
+"""Buttons that pour still, medium or sparkling water."""
 
 from __future__ import annotations
 
@@ -6,13 +6,12 @@ from homeassistant.components.button import ButtonEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .bluelink import WaterType
+from .cloud import WaterType
 from .const import WATER_TYPES
 from .coordinator import GroheBlueConfigEntry, GroheBlueCoordinator
 from .entity import GroheBlueEntity
 
-# The session sends one command at a time itself: it refuses a dispense while another command
-# is on its way, and lets a stop wait for it.
+# The client sends the commands one at a time itself.
 PARALLEL_UPDATES = 0
 
 
@@ -21,10 +20,7 @@ async def async_setup_entry(
 ) -> None:
     """Add the buttons of one tap."""
     coordinator = entry.runtime_data
-    async_add_entities(
-        [DispenseButton(coordinator, name, water_type) for name, water_type in WATER_TYPES.items()]
-        + [StopButton(coordinator)]
-    )
+    async_add_entities([DispenseButton(coordinator, name, water_type) for name, water_type in WATER_TYPES.items()])
 
 
 class DispenseButton(GroheBlueEntity, ButtonEntity):
@@ -36,20 +32,11 @@ class DispenseButton(GroheBlueEntity, ButtonEntity):
         self._attr_translation_key = f"dispense_{name}"
         self._water_type = water_type
 
+    @property
+    def available(self) -> bool:
+        """Follow whether the cloud answers and the tap is online: a press on a tap that is off does nothing."""
+        return super().available and self.coordinator.data.online is not False
+
     async def async_press(self) -> None:
         """Pour."""
         await self.coordinator.async_dispense(self.coordinator.amount_ml, self._water_type)
-
-
-class StopButton(GroheBlueEntity, ButtonEntity):
-    """Stop pouring."""
-
-    _attr_translation_key = "stop"
-
-    def __init__(self, coordinator: GroheBlueCoordinator) -> None:
-        """Create the button."""
-        super().__init__(coordinator, "stop")
-
-    async def async_press(self) -> None:
-        """Stop."""
-        await self.coordinator.async_stop()

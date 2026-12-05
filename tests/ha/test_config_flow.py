@@ -1,308 +1,226 @@
-"""Adding a tap, and fetching its key again."""
+"""Adding a tap, logging in again, and the options."""
 
 from __future__ import annotations
 
-import asyncio
-import dataclasses
 import logging
 from typing import Any
 
 import pytest
-from homeassistant.config_entries import SOURCE_BLUETOOTH, SOURCE_USER
-from homeassistant.const import CONF_ADDRESS
+from fake_cloud import APPLIANCE_ID, EMAIL, PASSWORD, FakeCloud, blue_home, sense
+from homeassistant.config_entries import SOURCE_REAUTH, SOURCE_USER, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.exceptions import HomeAssistantError
-from pytest_homeassistant.components.bluetooth import inject_bluetooth_service_info_bleak
+from pytest_homeassistant.common import MockConfigEntry
 
-from .conftest import ADDRESS, APPLIANCE_ID, FAST, mock_cloud, service_info
+from custom_components.grohe_blue.const import CONF_APPLIANCE_ID, CONF_REFRESH_TOKEN, DOMAIN
 
-LOGIN = {"email": "someone@example.com", "password": "secret"}
+from .conftest import ONLINE, TITLE, state
 
-
-async def discovered_flow(hass: HomeAssistant, info: Any = None) -> dict:
-    """Return the flow of a tap that Home Assistant's Bluetooth stack saw.
-
-    Home Assistant starts it by itself, through the matcher in the manifest, but
-    not always before the test gets here; then the test starts it the same way.
-    """
-    flows: list = []
-    for _ in range(100):  # the discovery runs as a background task, which async_block_till_done does not wait for
-        await hass.async_block_till_done()
-        if flows := hass.config_entries.flow.async_progress_by_handler("grohe_blue"):
-            break
-        await asyncio.sleep(0.01)
-    if not flows:
-        return dict(
-            await hass.config_entries.flow.async_init(
-                "grohe_blue", context={"source": SOURCE_BLUETOOTH}, data=info or service_info()
-            )
-        )
-    assert len(flows) == 1 and flows[0]["context"]["source"] == SOURCE_BLUETOOTH
-    return dict(flows[0])
+LOGIN = {"email": EMAIL, "password": PASSWORD}
 
 
-async def test_add_a_tap_found_by_bluetooth(hass: HomeAssistant, tap, in_reach, aioclient_mock) -> None:
-    from fake_tap import KEY, USER_ID
+async def start(hass: HomeAssistant) -> dict[str, Any]:
+    return dict(await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER}))
 
-    mock_cloud(aioclient_mock)
-    flow = await discovered_flow(hass)
-    assert flow["step_id"] == "bluetooth_confirm"
-    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {})
-    assert result["step_id"] == "cloud"
+
+async def log_in(hass: HomeAssistant, user_input: dict[str, str] = LOGIN) -> dict[str, Any]:
+    flow = await start(hass)
+    assert flow["type"] is FlowResultType.FORM and flow["step_id"] == "user" and not flow["errors"]
+    return dict(await hass.config_entries.flow.async_configure(flow["flow_id"], user_input))
+
+
+def suggested(result: dict[str, Any]) -> dict[str, Any]:
+    """Return what a form has filled in for the person."""
+    return {
+        str(marker): marker.description["suggested_value"]
+        for marker in result["data_schema"].schema
+        if marker.description
+    }
+
+
+async def test_add_a_tap(hass: HomeAssistant, cloud: FakeCloud) -> None:
+    result = await log_in(hass)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == TITLE and result["version"] == 2
+    assert result["data"] == {"email": EMAIL, CONF_REFRESH_TOKEN: "refresh-1", CONF_APPLIANCE_ID: APPLIANCE_ID}
+    assert result["result"].unique_id == APPLIANCE_ID
+    await hass.async_block_till_done()
+    entry = result["result"]
+    assert entry.state is ConfigEntryState.LOADED and state(hass, ONLINE) == "on"
+    # The flow read the dashboard with the access token of the login. The entry that it made logs in with the refresh
+    # token, once: the cloud replaces it, and the entry keeps the new one.
+    assert [seen.body["refresh_token"] for seen in cloud.requests if seen.endpoint == "refresh"] == ["refresh-1"]
+    assert entry.data[CONF_REFRESH_TOKEN] == "refresh-2" and "refresh-2" in cloud.refresh_tokens
+    # The password was used for the login only.
+    assert PASSWORD not in repr(entry.data) and PASSWORD not in repr(entry.options)
+
+
+async def test_a_wrong_password_shows_the_form_again_with_the_email(hass: HomeAssistant, cloud: FakeCloud) -> None:
+    flow = await start(hass)
+    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {**LOGIN, "password": "wrong"})
+    assert result["type"] is FlowResultType.FORM and result["step_id"] == "user"
+    assert result["errors"] == {"base": "invalid_auth"}
+    assert suggested(result) == {"email": EMAIL}
     result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "Kitchen tap"
-    assert result["data"] == {
-        CONF_ADDRESS: ADDRESS,
-        "user_id": USER_ID,
-        "preshared_key": KEY,
-        "appliance_id": APPLIANCE_ID,
-    }
-    assert result["result"].unique_id == ADDRESS
-    # The password went to the login form only, and the key was checked on the tap with a stop.
-    assert all("secret" not in repr(value) for value in result["data"].values())
-    assert tap.received and tap.received[0].split(":")[2:4] == ["0", "0"]
-    form_post = [call for call in aioclient_mock.mock_calls if call[0].lower() == "post"]
-    assert form_post[0][2] == {"username": "someone@example.com", "password": "secret"}
 
 
-async def test_add_a_tap_from_the_list(hass: HomeAssistant, tap, in_reach, aioclient_mock) -> None:
-    mock_cloud(aioclient_mock)
-    # The list is open while the discovery that Home Assistant started still waits for a confirmation.
-    result = await hass.config_entries.flow.async_init("grohe_blue", context={"source": SOURCE_USER})
-    assert result["step_id"] == "user"
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_ADDRESS: ADDRESS})
-    assert result["step_id"] == "cloud"
+async def test_the_email_is_taken_without_spaces(hass: HomeAssistant, cloud: FakeCloud) -> None:
+    result = await log_in(hass, {"email": f"  {EMAIL} ", "password": PASSWORD})
+    assert result["type"] is FlowResultType.CREATE_ENTRY and result["data"]["email"] == EMAIL
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "failure", "error"),
+    [
+        ("login", {"status": 503}, "cloud_unreachable"),
+        ("login", {"status": 429}, "cloud_throttled"),
+        ("login", {"drop": True, "times": 2}, "cloud_unreachable"),
+        ("authenticate", {"status": 400}, "cloud_unexpected"),
+        ("authenticate", {"status": 302, "headers": {"Location": "https://idp2-apigw.cloud.grohe.com/terms"}}, "cloud_unexpected"),
+        ("token", {"status": 500}, "cloud_unreachable"),
+        ("token", {"status": 200, "json": {"nothing": "useful"}}, "cloud_unexpected"),
+        ("dashboard", {"status": 500}, "cloud_unreachable"),
+        ("dashboard", {"status": 429}, "cloud_throttled"),
+        ("dashboard", {"status": 403, "json": {"Message": "explicit deny"}}, "cloud_throttled"),
+        ("dashboard", {"status": 200, "text": "not json"}, "cloud_unexpected"),
+        ("dashboard", {"drop": True, "times": 2}, "cloud_unreachable"),
+    ],
+)  # fmt: skip
+async def test_what_goes_wrong_with_the_cloud_is_said_and_can_be_tried_again(
+    hass: HomeAssistant, cloud: FakeCloud, endpoint: str, failure: dict[str, Any], error: str
+) -> None:
+    cloud.fail(endpoint, **failure)
+    result = await log_in(hass)
+    assert result["type"] is FlowResultType.FORM and result["errors"] == {"base": error}
     result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
     assert result["type"] is FlowResultType.CREATE_ENTRY
 
 
 @pytest.mark.parametrize(
-    ("advertised", "shown"),
-    [
-        (None, "Grohe Blue"),  # no name, as the reference saw the tap advertise
-        ("AA-BB-CC-DD-EE-01", "Grohe Blue"),  # the address as a name, as BlueZ gives it
-        ("GROHE Blue", "GROHE Blue"),
-    ],
+    "appliances",
+    [[sense()], [], [{**blue_home(), "type": 105}], [{"appliance_id": "x"}]],
+    ids=["only a Sense", "nothing", "only a Blue Professional", "an appliance without a type"],
 )
-async def test_a_tap_is_shown_by_its_name_or_as_grohe_blue(
-    hass: HomeAssistant, enable_bluetooth, advertised: str | None, shown: str
+async def test_an_account_without_a_blue_home(hass: HomeAssistant, cloud: FakeCloud, appliances: list) -> None:
+    cloud.appliances = appliances
+    result = await log_in(hass)
+    assert result["type"] is FlowResultType.FORM and result["errors"] == {"base": "no_appliances"}
+
+
+async def test_the_taps_of_an_account_are_offered_when_there_are_several(hass: HomeAssistant, cloud: FakeCloud) -> None:
+    cloud.appliances.append(blue_home("appliance-2", "Office tap"))
+    result = await log_in(hass)
+    assert result["type"] is FlowResultType.FORM and result["step_id"] == "appliance"
+    options = result["data_schema"].schema["appliance"].config["options"]
+    assert [(option["value"], option["label"]) for option in options] == [
+        (APPLIANCE_ID, f"Kitchen tap (SN-{APPLIANCE_ID})"),
+        ("appliance-2", "Office tap (SN-appliance-2)"),
+    ]
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"appliance": "appliance-2"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY and result["title"] == "Office tap"
+    assert result["data"][CONF_APPLIANCE_ID] == "appliance-2" and result["result"].unique_id == "appliance-2"
+
+
+async def test_only_the_taps_that_are_not_set_up_yet_are_offered(hass: HomeAssistant, cloud: FakeCloud, entry) -> None:
+    cloud.appliances.append(blue_home("appliance-2", "Office tap"))
+    result = await log_in(hass)
+    # One tap is left: no question to ask.
+    assert result["type"] is FlowResultType.CREATE_ENTRY and result["title"] == "Office tap"
+
+
+async def test_a_tap_that_is_set_up_is_not_added_again(hass: HomeAssistant, cloud: FakeCloud, entry) -> None:
+    result = await log_in(hass)
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "already_configured"
+
+
+async def test_the_password_is_nowhere_in_the_log(
+    hass: HomeAssistant, cloud: FakeCloud, caplog: pytest.LogCaptureFixture
 ) -> None:
-    info = service_info(name=advertised)
-    inject_bluetooth_service_info_bleak(hass, info)
-    flow = await discovered_flow(hass, info)
-    assert flow["context"]["title_placeholders"] == {"name": shown}
-    result = await hass.config_entries.flow.async_init("grohe_blue", context={"source": SOURCE_USER})
-    options = next(iter(result["data_schema"].schema.values())).config["options"]
-    assert options == [{"value": ADDRESS, "label": f"{shown} ({ADDRESS})"}]
+    caplog.set_level(logging.DEBUG)
+    cloud.fail("token", status=500, text=PASSWORD)
+    await log_in(hass)
+    await log_in(hass, {**LOGIN, "password": "wrong"})
+    await log_in(hass)
+    assert PASSWORD not in caplog.text and "wrong" not in caplog.text
 
 
-async def test_no_tap_in_reach(hass: HomeAssistant, enable_bluetooth) -> None:
-    result = await hass.config_entries.flow.async_init("grohe_blue", context={"source": SOURCE_USER})
-    assert result["type"] is FlowResultType.ABORT and result["reason"] == "no_devices_found"
+# -- logging in again -----------------------------------------------------------------------------------------
 
 
-async def test_other_devices_are_not_offered(hass: HomeAssistant, enable_bluetooth) -> None:
-    inject_bluetooth_service_info_bleak(hass, service_info("AA:BB:CC:DD:EE:99", "Other", uuids=[]))
+@pytest.fixture
+async def lapsed(hass: HomeAssistant, entry: MockConfigEntry, cloud: FakeCloud) -> dict[str, Any]:
+    """Return the reauthentication flow of a tap whose stored login the cloud no longer knows."""
+    hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_REFRESH_TOKEN: "ended"})
+    assert not await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    result = await hass.config_entries.flow.async_init("grohe_blue", context={"source": SOURCE_USER})
-    assert result["reason"] == "no_devices_found"
+    [flow] = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert flow["context"]["source"] == SOURCE_REAUTH
+    return dict(flow)
 
 
-async def test_a_tap_that_is_set_up_is_not_offered_again(hass: HomeAssistant, entry, in_reach) -> None:
-    result = await hass.config_entries.flow.async_init(
-        "grohe_blue", context={"source": SOURCE_BLUETOOTH}, data=service_info()
-    )
-    assert result["reason"] == "already_configured"
-    result = await hass.config_entries.flow.async_init("grohe_blue", context={"source": SOURCE_USER})
-    assert result["reason"] == "no_devices_found"
-
-
-async def start_at_login(hass: HomeAssistant) -> str:
-    result = await hass.config_entries.flow.async_configure((await discovered_flow(hass))["flow_id"], {})
-    return result["flow_id"]
-
-
-async def test_a_wrong_password(hass: HomeAssistant, tap, in_reach, aioclient_mock) -> None:
-    mock_cloud(aioclient_mock, login_status=200)
-    flow_id = await start_at_login(hass)
-    result = await hass.config_entries.flow.async_configure(flow_id, LOGIN)
-    assert result["errors"] == {"base": "invalid_auth"} and tap.received == []
-
-
-async def test_the_cloud_out_of_reach(hass: HomeAssistant, tap, in_reach, aioclient_mock) -> None:
-    mock_cloud(aioclient_mock, dashboard_status=503)
-    flow_id = await start_at_login(hass)
-    result = await hass.config_entries.flow.async_configure(flow_id, LOGIN)
-    assert result["errors"] == {"base": "cloud_unreachable"}
-
-
-async def test_an_account_without_a_blue(hass: HomeAssistant, tap, in_reach, aioclient_mock) -> None:
-    mock_cloud(aioclient_mock, appliances=[])
-    flow_id = await start_at_login(hass)
-    result = await hass.config_entries.flow.async_configure(flow_id, LOGIN)
-    assert result["errors"] == {"base": "no_appliances"}
-
-
-async def test_the_key_is_checked_on_the_tap(hass: HomeAssistant, tap, in_reach, aioclient_mock) -> None:
-    tap.key = b"another key"
-    mock_cloud(aioclient_mock)
-    flow_id = await start_at_login(hass)
-    result = await hass.config_entries.flow.async_configure(flow_id, LOGIN)
-    assert result["step_id"] == "appliance" and result["errors"] == {"base": "invalid_key"}
-
-
-@pytest.mark.parametrize("code", [2, 3, 4])
-async def test_only_a_refused_key_fails_the_check(
-    hass: HomeAssistant, tap, in_reach, aioclient_mock, caplog: pytest.LogCaptureFixture, code: int
-) -> None:
-    # As in the reference's identity probe: any answer but INVALID_HMAC means that the tap knows the key.
-    tap.forced_code = code
-    mock_cloud(aioclient_mock)
-    flow_id = await start_at_login(hass)
-    with caplog.at_level(logging.WARNING):
-        result = await hass.config_entries.flow.async_configure(flow_id, LOGIN)
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert "the tap answered the check with" in caplog.text
-
-
-@pytest.mark.parametrize("status", [401, 403, 429])
-async def test_a_dashboard_that_refuses_after_the_login(
-    hass: HomeAssistant, tap, in_reach, aioclient_mock, status: int
-) -> None:
-    # The password was accepted; the dashboard refusing, a rate limit for instance, is not a wrong password.
-    mock_cloud(aioclient_mock, dashboard_status=status)
-    flow_id = await start_at_login(hass)
-    result = await hass.config_entries.flow.async_configure(flow_id, LOGIN)
-    assert result["errors"] == {"base": "cloud_unexpected"} and tap.received == []
-
-
-async def test_the_grohe_app_holds_the_connection(hass: HomeAssistant, tap, in_reach, aioclient_mock) -> None:
-    tap.refuse_connect = True
-    mock_cloud(aioclient_mock)
-    flow_id = await start_at_login(hass)
-    result = await hass.config_entries.flow.async_configure(flow_id, LOGIN)
-    assert result["errors"] == {"base": "cannot_connect"}
-    # Once the app lets go, trying again works.
-    tap.refuse_connect = False
-    result = await hass.config_entries.flow.async_configure(flow_id, {"appliance": "0"})
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-
-
-async def test_an_account_with_two_blues_lets_you_choose(hass: HomeAssistant, tap, in_reach, aioclient_mock) -> None:
-    from fake_tap import KEY
-
-    other = {"appliance_id": "office", "name": "Office tap", "presharedkey": "b3RoZXI="}
-    mine = {"appliance_id": APPLIANCE_ID, "name": "Kitchen tap", "presharedkey": KEY}
-    mock_cloud(aioclient_mock, appliances=[other, mine])
-    flow_id = await start_at_login(hass)
-    result = await hass.config_entries.flow.async_configure(flow_id, LOGIN)
-    assert result["step_id"] == "appliance" and not result["errors"]
-    result = await hass.config_entries.flow.async_configure(flow_id, {"appliance": "0"})
-    assert result["errors"] == {"base": "invalid_key"}
-    result = await hass.config_entries.flow.async_configure(flow_id, {"appliance": "1"})
-    assert result["type"] is FlowResultType.CREATE_ENTRY and result["title"] == "Kitchen tap"
-
-
-async def test_refetch_the_key(hass: HomeAssistant, setup, tap, aioclient_mock) -> None:
-    entry = await setup()
-    # The tap was paired again: it has a new key, which the cloud now returns.
-    tap.key = b"new key"
-    import base64
-
-    new_key = base64.b64encode(b"new key").decode()
-    mock_cloud(
-        aioclient_mock, appliances=[{"appliance_id": APPLIANCE_ID, "name": "Kitchen tap", "presharedkey": new_key}]
-    )
-    result = await entry.start_reconfigure_flow(hass)
-    assert result["step_id"] == "cloud"
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
-    assert result["type"] is FlowResultType.ABORT and result["reason"] == "key_refetched"
-    assert entry.data["preshared_key"] == new_key
-    await hass.async_block_till_done()
-    await hass.services.async_call("button", "press", {"entity_id": "button.kitchen_stop"}, blocking=True)
-    assert hass.states.get("sensor.kitchen_last_result").state == "success"
-
-
-async def test_reauth_after_a_refused_key(hass: HomeAssistant, setup, tap, aioclient_mock) -> None:
-    import base64
-
-    entry = await setup()
-    tap.key = b"new key"
-    new_key = base64.b64encode(b"new key").decode()
-    mock_cloud(
-        aioclient_mock, appliances=[{"appliance_id": APPLIANCE_ID, "name": "Kitchen tap", "presharedkey": new_key}]
-    )
-    result = await entry.start_reauth_flow(hass)
-    assert result["step_id"] == "reauth_confirm"
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
+async def test_log_in_again(hass: HomeAssistant, entry, cloud: FakeCloud, lapsed: dict[str, Any]) -> None:
+    result = await hass.config_entries.flow.async_configure(lapsed["flow_id"])
+    assert result["type"] is FlowResultType.FORM and result["step_id"] == "reauth_confirm"
+    assert result["description_placeholders"] == {"name": TITLE}
+    assert suggested(result) == {"email": EMAIL}
+    result = await hass.config_entries.flow.async_configure(lapsed["flow_id"], LOGIN)
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "reauth_successful"
-    # The integration's own text, not Home Assistant's general one.
-    assert "translation_domain" not in result
-    assert entry.data["preshared_key"] == new_key
-
-
-@pytest.mark.parametrize("source", ["reauth", "reconfigure"])
-async def test_a_new_key_is_checked_while_the_integration_holds_the_tap(
-    hass: HomeAssistant, setup, tap, aioclient_mock, source: str
-) -> None:
-    # Right after a dispense the integration keeps its connection for the pour, and the tap takes
-    # one connection at a time: the check of the key has to make the integration let go first.
-    entry = await setup()
-    await hass.services.async_call("button", "press", {"entity_id": "button.kitchen_dispense_still"}, blocking=True)
-    assert entry.runtime_data.session.connected and tap.connects == 1
-    mock_cloud(aioclient_mock)
-    if source == "reauth":
-        result = await entry.start_reauth_flow(hass)
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
-    else:
-        result = await entry.start_reconfigure_flow(hass)
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
-    assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == {"reauth": "reauth_successful", "reconfigure": "key_refetched"}[source]
-    # The check made a connection of its own, and its stop reached the tap.
-    assert tap.connects == 2 and tap.received[-1].split(":")[2:4] == ["0", "0"]
     await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED and state(hass, ONLINE) == "on"
+    assert entry.data[CONF_REFRESH_TOKEN] in cloud.refresh_tokens and entry.data["email"] == EMAIL
+    assert entry.unique_id == APPLIANCE_ID and not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
 
 
-@pytest.mark.parametrize("source", ["reauth", "reconfigure"])
-async def test_a_new_key_is_checked_once_a_connection_given_up_is_gone(
-    hass: HomeAssistant, setup, tap, aioclient_mock, monkeypatch: pytest.MonkeyPatch, source: str
-) -> None:
-    # A press that ran out of time while subscribing leaves its connection on its way out, which can take
-    # a moment (through a proxy, say). The check of the key waits until it is gone, instead of finding
-    # the tap still taken and reporting "cannot connect".
-    monkeypatch.setattr(
-        "custom_components.grohe_blue.coordinator.SESSION_OPTIONS", dataclasses.replace(FAST, connect_timeout=0.2)
-    )
+async def test_logging_in_again_with_a_wrong_password(hass: HomeAssistant, entry, cloud: FakeCloud, lapsed) -> None:
+    result = await hass.config_entries.flow.async_configure(lapsed["flow_id"], {**LOGIN, "password": "wrong"})
+    assert result["type"] is FlowResultType.FORM and result["errors"] == {"base": "invalid_auth"}
+    assert suggested(result) == {"email": EMAIL} and entry.data[CONF_REFRESH_TOKEN] == "ended"
+    result = await hass.config_entries.flow.async_configure(lapsed["flow_id"], LOGIN)
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "reauth_successful"
+
+
+async def test_logging_in_again_with_another_account(hass: HomeAssistant, entry, cloud: FakeCloud, lapsed) -> None:
+    cloud.appliances = [blue_home("somebody-elses-tap")]  # the account that logs in has other taps
+    result = await hass.config_entries.flow.async_configure(lapsed["flow_id"], LOGIN)
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "wrong_account"
+    assert entry.data[CONF_REFRESH_TOKEN] == "ended" and entry.state is ConfigEntryState.SETUP_ERROR
+
+
+async def test_logging_in_again_when_the_cloud_is_busy(hass: HomeAssistant, entry, cloud: FakeCloud, lapsed) -> None:
+    cloud.fail("dashboard", status=429)
+    result = await hass.config_entries.flow.async_configure(lapsed["flow_id"], LOGIN)
+    assert result["type"] is FlowResultType.FORM and result["errors"] == {"base": "cloud_throttled"}
+
+
+# -- the options ------------------------------------------------------------------------------------------------
+
+
+async def test_the_options(hass: HomeAssistant, setup, cloud: FakeCloud) -> None:
     entry = await setup()
-    tap.subscribe_delay, tap.disconnect_delay = 0.5, 0.3
-    with pytest.raises(HomeAssistantError):
-        await hass.services.async_call("button", "press", {"entity_id": "button.kitchen_stop"}, blocking=True)
-    assert tap.client is not None and tap.client.is_connected  # still on its way out
-    tap.subscribe_delay = 0.0
-    mock_cloud(aioclient_mock)
-    if source == "reauth":
-        result = await entry.start_reauth_flow(hass)
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
-    else:
-        result = await entry.start_reconfigure_flow(hass)
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
-    assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == {"reauth": "reauth_successful", "reconfigure": "key_refetched"}[source]
-    assert tap.connects == 2 and tap.received[-1].split(":")[2:4] == ["0", "0"]
-    await hass.async_block_till_done()
-
-
-async def test_a_key_that_cannot_be_used_is_not_sent(hass: HomeAssistant, tap, in_reach, aioclient_mock) -> None:
-    mock_cloud(
-        aioclient_mock,
-        appliances=[{"appliance_id": APPLIANCE_ID, "name": "Kitchen tap", "presharedkey": "not base64!"}],
+    coordinator = entry.runtime_data
+    assert coordinator.update_interval.total_seconds() == 15 * 60 and coordinator.request_measurement
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    assert flow["type"] is FlowResultType.FORM and flow["step_id"] == "init"
+    assert flow["data_schema"].schema["scan_interval"].config["min"] == 1
+    result = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"scan_interval": 5, "request_measurement": False}
     )
-    flow_id = await start_at_login(hass)
-    result = await hass.config_entries.flow.async_configure(flow_id, LOGIN)
-    # Not "the tap refused the key": the tap was not asked.
-    assert result["step_id"] == "appliance" and result["errors"] == {"base": "unusable_key"}
-    assert tap.connects == 0 and tap.received == []
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert entry.options == {"scan_interval": 5, "request_measurement": False}
+    assert entry.state is ConfigEntryState.LOADED and entry.runtime_data is not coordinator  # reloaded
+    assert entry.runtime_data.update_interval.total_seconds() == 5 * 60 and not entry.runtime_data.request_measurement
+    # The form shows what is set now.
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    assert suggested(flow) == {"scan_interval": 5, "request_measurement": False}
+
+
+async def test_the_options_are_checked(hass: HomeAssistant, setup) -> None:
+    entry = await setup()
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    for interval in (0, 121, -3):
+        with pytest.raises(Exception):  # noqa: B017 - the schema's own error type
+            await hass.config_entries.options.async_configure(
+                flow["flow_id"], {"scan_interval": interval, "request_measurement": True}
+            )

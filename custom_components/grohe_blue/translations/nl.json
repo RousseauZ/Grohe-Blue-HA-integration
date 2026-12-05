@@ -1,54 +1,56 @@
 {
   "config": {
-    "flow_title": "{name}",
     "step": {
       "user": {
-        "title": "Grohe Blue Home toevoegen",
-        "description": "Kies de kraan. Alleen kranen die een bluetooth-adapter of ESPHome-bluetooth-proxy van Home Assistant kan zien, staan in de lijst.",
-        "data": {
-          "address": "Kraan"
-        }
-      },
-      "bluetooth_confirm": {
-        "description": "{name} is via bluetooth gevonden. Wil je hem toevoegen aan Home Assistant? In de volgende stap wordt één keer om je Grohe-account gevraagd, om de sleutel van de kraan op te halen."
-      },
-      "cloud": {
-        "title": "Sleutel van de kraan ophalen",
-        "description": "De kraan neemt alleen opdrachten aan die zijn ondertekend met een sleutel uit de Grohe-cloud. Log één keer in met je Grohe-account om die op te halen. Home Assistant bewaart de sleutel en je gebruikers-id, maar niet je wachtwoord, en neemt daarna geen contact meer op met de cloud. Sluit eerst de Grohe-app op je telefoon: de kraan neemt maar één bluetooth-verbinding tegelijk aan, en de sleutel wordt op de kraan gecontroleerd.",
+        "title": "Inloggen bij Grohe",
+        "description": "Log in met het account van de Grohe-app. Home Assistant bewaart een inlogtoken, niet je wachtwoord, en vraagt de Grohe-cloud elk kwartier naar de status van de kraan.",
         "data": {
           "email": "E-mailadres",
           "password": "Wachtwoord"
         }
       },
       "appliance": {
-        "title": "Apparaat kiezen",
-        "description": "Kies het apparaat in je Grohe-account dat {name} is. De sleutel wordt op de kraan gecontroleerd voordat hij wordt opgeslagen; verstuur het opnieuw na een foutmelding.",
+        "title": "Kies de kraan",
+        "description": "Dit Grohe-account heeft meer dan één Grohe Blue Home die nog niet is ingesteld. Kies de kraan die je wilt toevoegen.",
         "data": {
-          "appliance": "Apparaat"
+          "appliance": "Kraan"
         }
       },
       "reauth_confirm": {
-        "title": "Sleutel opnieuw ophalen",
-        "description": "De kraan neemt de opgeslagen sleutel niet meer aan. Dat gebeurt als hij opnieuw is gekoppeld in de Grohe-app. Log nog één keer in met je Grohe-account om de nieuwe sleutel op te halen."
+        "title": "Opnieuw inloggen",
+        "description": "De Grohe-cloud accepteert de login van {name} niet meer. Dat gebeurt na een wachtwoordwijziging, of als Home Assistant lang uit heeft gestaan. Log nog een keer in met je Grohe-account.",
+        "data": {
+          "email": "E-mailadres",
+          "password": "Wachtwoord"
+        }
       }
     },
     "error": {
       "invalid_auth": "De Grohe-cloud nam het e-mailadres en wachtwoord niet aan.",
-      "cloud_unreachable": "De Grohe-cloud was niet bereikbaar, of gaf een foutmelding. Controleer de internetverbinding van Home Assistant (de kraan zelf heeft er geen nodig) en probeer het opnieuw.",
-      "cloud_unexpected": "De Grohe-cloud gaf een onverwacht antwoord, of weigerde het verzoek voorlopig. Wacht een paar minuten en probeer het opnieuw; blijft het gebeuren, log dan eerst één keer in via de Grohe-app.",
-      "no_appliances": "Dit Grohe-account heeft geen apparaat met een bluetooth-sleutel. Voeg de Grohe Blue Home eerst toe aan het account in de Grohe-app.",
-      "invalid_key": "De kraan weigerde de sleutel van dit apparaat. Kies een ander apparaat, of controleer of de kraan bij dit Grohe-account hoort.",
-      "unusable_key": "De Grohe-cloud gaf een onbruikbare sleutel terug; er is niets naar de kraan gestuurd. Kies een ander apparaat, of probeer het later opnieuw.",
-      "not_found": "Geen bluetooth-adapter of -proxy ziet de kraan op dit moment. Zet een proxy dichterbij en probeer het opnieuw.",
-      "cannot_connect": "De kraan nam geen verbinding aan. Sluit de Grohe-app op je telefoon: de kraan neemt maar één verbinding tegelijk aan. Probeer het daarna opnieuw.",
-      "no_response": "De kraan gaf geen antwoord. Probeer het opnieuw."
+      "cloud_throttled": "De Grohe-cloud houdt aanvragen nu even tegen. Wacht een paar minuten en probeer het opnieuw.",
+      "cloud_unreachable": "De Grohe-cloud was niet bereikbaar, of gaf een foutmelding. Controleer de internetverbinding van Home Assistant en probeer het opnieuw.",
+      "cloud_unexpected": "De Grohe-cloud gaf een onverwacht antwoord. Probeer het later opnieuw; blijft het gebeuren, log dan eerst één keer in via de Grohe-app en controleer of de voorwaarden zijn geaccepteerd.",
+      "no_appliances": "Dit Grohe-account heeft geen Grohe Blue Home. Voeg de kraan eerst toe aan het account in de Grohe-app."
     },
     "abort": {
       "already_configured": "Deze kraan is al ingesteld.",
-      "no_devices_found": "Er is geen Grohe Blue Home binnen bereik van een bluetooth-adapter of -proxy van Home Assistant.",
-      "not_supported": "Dit apparaat is geen Grohe Blue Home.",
-      "reauth_successful": "De nieuwe sleutel werkt. De kraan is weer klaar voor gebruik.",
-      "key_refetched": "De sleutel is opnieuw opgehaald en werkt op de kraan."
+      "reauth_successful": "Opnieuw ingelogd. De kraan is weer klaar voor gebruik.",
+      "wrong_account": "Dat Grohe-account heeft deze kraan niet. Log in met het account waarmee de kraan is toegevoegd."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Instellingen voor verversen",
+        "data": {
+          "scan_interval": "Verversingsinterval (minuten)",
+          "request_measurement": "Vraag bij elke update een verse meting aan de kraan"
+        },
+        "data_description": {
+          "scan_interval": "Hoe vaak Home Assistant de status van de kraan uit de Grohe-cloud leest. De cloud beperkt het aantal aanvragen, ga dus niet te laag.",
+          "request_measurement": "Houdt de waarden van filter en CO2 actueel, ten koste van één extra aanvraag en een wachttijd van enkele seconden per update."
+        }
+      }
     }
   },
   "entity": {
@@ -61,9 +63,6 @@
       },
       "dispense_sparkling": {
         "name": "Bruisend water tappen"
-      },
-      "stop": {
-        "name": "Stoppen"
       }
     },
     "number": {
@@ -72,42 +71,47 @@
       }
     },
     "sensor": {
+      "remaining_filter": {
+        "name": "Resterend filter"
+      },
+      "remaining_co2": {
+        "name": "Resterende CO₂"
+      },
+      "measured_at": {
+        "name": "Laatste meting"
+      },
       "last_result": {
         "name": "Laatste resultaat",
         "state": {
-          "success": "Gelukt",
-          "invalid_hmac": "Sleutel geweigerd",
-          "timestamp_expired": "Tijd geweigerd",
-          "guest_mode_disabled": "Gastmodus uit",
-          "appliance_internal_error": "Fout in de kraan",
-          "unknown_code": "Onbekend antwoord",
-          "not_found": "Buiten bereik",
-          "connect_failed": "Verbinding geweigerd",
-          "connection_lost": "Verbinding verbroken",
-          "no_response": "Geen antwoord"
+          "accepted": "Geaccepteerd",
+          "offline": "Kraan offline",
+          "rejected": "Geweigerd",
+          "throttled": "Tegengehouden",
+          "unreachable": "Cloud onbereikbaar",
+          "login_required": "Opnieuw inloggen nodig"
         },
         "state_attributes": {
-          "command": {
-            "name": "Opdracht"
-          },
           "amount_ml": {
             "name": "Hoeveelheid"
           },
           "water_type": {
             "name": "Watersoort"
           },
-          "code": {
-            "name": "Antwoordcode"
+          "status_code": {
+            "name": "HTTP-status"
           },
           "at": {
-            "name": "Tijdstip"
+            "name": "Tijd"
           }
         }
       }
     },
     "binary_sensor": {
-      "connected": {
-        "name": "Verbonden"
+      "online": {
+        "name": "Online"
+      },
+      "update_available": {
+        "name": "Update beschikbaar"
       }
     }
   },
@@ -115,44 +119,38 @@
     "amount_out_of_range": {
       "message": "{amount} ml valt buiten wat {name} tapt: {min} tot {max} ml."
     },
-    "busy": {
-      "message": "{name} is bezig met een andere opdracht. Probeer het zo opnieuw."
+    "offline": {
+      "message": "{name} is offline: de Grohe-cloud meldt dat de kraan geen verbinding heeft. Controleer de wifi en de stroom. Er is niets verstuurd."
     },
-    "still_pouring": {
-      "message": "{name} tapt nog. Druk eerst op Stoppen, of wacht tot het tappen klaar is."
+    "login_required": {
+      "message": "De Grohe-cloud accepteert de login niet meer. Home Assistant vraagt er opnieuw om onder Instellingen → Apparaten en diensten."
     },
-    "not_found": {
-      "message": "Geen bluetooth-adapter of -proxy ziet {name} op dit moment. Controleer of de kraan stroom heeft en of een adapter of proxy binnen bereik is."
+    "throttled": {
+      "message": "De Grohe-cloud houdt aanvragen nu even tegen. Probeer het over een paar minuten opnieuw."
     },
-    "connect_failed": {
-      "message": "{name} nam geen verbinding aan. Is de Grohe-app op een telefoon ermee verbonden? De kraan neemt maar één verbinding tegelijk aan."
+    "unreachable": {
+      "message": "De Grohe-cloud was niet bereikbaar. Controleer de internetverbinding van Home Assistant en probeer het opnieuw."
     },
-    "connection_lost": {
-      "message": "De verbinding met {name} werd verbroken voordat hij antwoordde. Probeer het opnieuw."
+    "rejected": {
+      "message": "De Grohe-cloud weigerde het commando voor {name} (HTTP {status})."
     },
-    "no_response": {
-      "message": "{name} gaf geen antwoord op de opdracht. Probeer het opnieuw."
+    "cloud_error": {
+      "message": "De Grohe-cloud gaf een onverwacht antwoord op het commando voor {name}."
     },
-    "invalid_hmac": {
-      "message": "{name} weigerde de sleutel. Dat gebeurt nadat de kraan opnieuw is gekoppeld in de Grohe-app. Haal de sleutel opnieuw op: Home Assistant vraagt erom onder Instellingen → Apparaten en diensten."
+    "appliance_missing": {
+      "message": "De Grohe-cloud kent deze kraan niet meer in het account. Is hij verwijderd in de Grohe-app?"
     },
-    "timestamp_expired": {
-      "message": "{name} weigerde de opdracht omdat zijn klok en die van Home Assistant te veel verschillen. Controleer de klok van Home Assistant; klopt die, dan loopt de klok van de kraan niet goed."
+    "cloud_throttled": {
+      "message": "De Grohe-cloud houdt aanvragen tegen. Home Assistant probeert het later opnieuw."
     },
-    "guest_mode_disabled": {
-      "message": "{name} weigerde de opdracht: de gastmodus staat uit."
-    },
-    "appliance_internal_error": {
-      "message": "{name} meldde een interne fout."
-    },
-    "unknown_code": {
-      "message": "{name} antwoordde met een code die deze integratie niet kent: {code}."
+    "cloud_unreachable": {
+      "message": "De Grohe-cloud was niet bereikbaar: {error}"
     },
     "unknown_device": {
       "message": "Dat apparaat is geen Grohe Blue-kraan die is ingesteld en geladen."
     },
     "choose_device": {
-      "message": "Er is meer dan één Grohe Blue-kraan ingesteld. Kies de kraan."
+      "message": "Er zijn meerdere Grohe Blue-kranen ingesteld. Kies de kraan."
     },
     "no_tap": {
       "message": "Er is geen Grohe Blue-kraan ingesteld en geladen."
@@ -170,7 +168,7 @@
   "services": {
     "dispense": {
       "name": "Tappen",
-      "description": "Tapt een hoeveelheid plat, licht bruisend of bruisend water.",
+      "description": "Tapt een hoeveelheid plat, licht bruisend of bruisend water. De Grohe-cloud neemt het commando aan; dat de kraan ook tapt wordt niet bevestigd.",
       "fields": {
         "device_id": {
           "name": "Kraan",
@@ -183,16 +181,6 @@
         "water_type": {
           "name": "Watersoort",
           "description": "Plat, licht bruisend of bruisend."
-        }
-      }
-    },
-    "stop": {
-      "name": "Stoppen",
-      "description": "Stopt het tappen.",
-      "fields": {
-        "device_id": {
-          "name": "Kraan",
-          "description": "De kraan die moet stoppen. Alleen nodig als er meer dan één is ingesteld."
         }
       }
     }

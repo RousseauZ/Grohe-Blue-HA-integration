@@ -1,46 +1,69 @@
-"""Whether Home Assistant holds the tap's only BLE connection."""
+"""Whether the tap is online, and whether it has a firmware update."""
 
 from __future__ import annotations
 
-from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from homeassistant.components.binary_sensor import (
+    BinarySensorDeviceClass,
+    BinarySensorEntity,
+    BinarySensorEntityDescription,
+)
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .cloud import Appliance
 from .coordinator import GroheBlueConfigEntry, GroheBlueCoordinator
 from .entity import GroheBlueEntity
 
 PARALLEL_UPDATES = 0
 
 
+@dataclass(frozen=True, kw_only=True)
+class GroheBlueBinarySensorDescription(BinarySensorEntityDescription):
+    """A binary sensor that reads one status of the appliance."""
+
+    value_fn: Callable[[Appliance], bool | None]
+
+
+BINARY_SENSORS = (
+    GroheBlueBinarySensorDescription(
+        key="online",
+        translation_key="online",
+        device_class=BinarySensorDeviceClass.CONNECTIVITY,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda appliance: appliance.online,
+    ),
+    GroheBlueBinarySensorDescription(
+        key="update_available",
+        translation_key="update_available",
+        device_class=BinarySensorDeviceClass.UPDATE,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda appliance: appliance.update_available,
+    ),
+)
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: GroheBlueConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
-    """Add the connection sensor of one tap."""
-    async_add_entities([ConnectedSensor(entry.runtime_data)])
+    """Add the binary sensors of one tap."""
+    async_add_entities([ApplianceBinarySensor(entry.runtime_data, description) for description in BINARY_SENSORS])
 
 
-class ConnectedSensor(GroheBlueEntity, BinarySensorEntity):
-    """On while Home Assistant is connected; the Grohe app cannot connect then.
+class ApplianceBinarySensor(GroheBlueEntity, BinarySensorEntity):
+    """A status that the tap reported to the cloud."""
 
-    The connection is made for a command and released a few seconds after it,
-    or after the predicted pour time and a margin.
-    """
+    entity_description: GroheBlueBinarySensorDescription
 
-    _attr_translation_key = "connected"
-    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(self, coordinator: GroheBlueCoordinator) -> None:
+    def __init__(self, coordinator: GroheBlueCoordinator, description: GroheBlueBinarySensorDescription) -> None:
         """Create the sensor."""
-        super().__init__(coordinator, "connected")
+        super().__init__(coordinator, description.key)
+        self.entity_description = description
 
     @property
-    def available(self) -> bool:
-        """Always: "not connected" is true also when the tap is out of reach."""
-        return True
-
-    @property
-    def is_on(self) -> bool:
-        """Return True while connected."""
-        return self.coordinator.session.connected
+    def is_on(self) -> bool | None:
+        """Return the status; None while the cloud does not say."""
+        return self.entity_description.value_fn(self.coordinator.data)

@@ -7,8 +7,7 @@ from homeassistant.const import EntityCategory, UnitOfVolume
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .bluelink import MAX_AMOUNT_ML, MIN_AMOUNT_ML
-from .const import AMOUNT_STEP_ML
+from .const import AMOUNT_STEP_ML, MAX_AMOUNT_ML, MIN_AMOUNT_ML
 from .coordinator import GroheBlueConfigEntry, GroheBlueCoordinator
 from .entity import GroheBlueEntity
 

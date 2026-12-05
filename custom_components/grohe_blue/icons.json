@@ -9,9 +9,6 @@
       },
       "dispense_sparkling": {
         "default": "mdi:shimmer"
-      },
-      "stop": {
-        "default": "mdi:water-off"
       }
     },
     "number": {
@@ -20,24 +17,33 @@
       }
     },
     "sensor": {
+      "remaining_filter": {
+        "default": "mdi:filter-outline"
+      },
+      "remaining_co2": {
+        "default": "mdi:molecule-co2"
+      },
+      "measured_at": {
+        "default": "mdi:clock-check-outline"
+      },
       "last_result": {
         "default": "mdi:message-reply-text-outline",
         "state": {
-          "success": "mdi:check-circle-outline",
-          "invalid_hmac": "mdi:key-alert-outline",
-          "timestamp_expired": "mdi:clock-alert-outline",
-          "not_found": "mdi:bluetooth-off",
-          "connect_failed": "mdi:bluetooth-off",
-          "connection_lost": "mdi:bluetooth-off"
+          "accepted": "mdi:check-circle-outline",
+          "offline": "mdi:wifi-off",
+          "rejected": "mdi:alert-circle-outline",
+          "throttled": "mdi:speedometer-slow",
+          "unreachable": "mdi:cloud-off-outline",
+          "login_required": "mdi:key-alert-outline"
         }
       }
     },
     "binary_sensor": {
-      "connected": {
-        "default": "mdi:bluetooth",
+      "online": {
+        "default": "mdi:wifi",
         "state": {
-          "on": "mdi:bluetooth-connect",
-          "off": "mdi:bluetooth"
+          "on": "mdi:wifi",
+          "off": "mdi:wifi-off"
         }
       }
     }
@@ -45,9 +51,6 @@
   "services": {
     "dispense": {
       "service": "mdi:cup-water"
-    },
-    "stop": {
-      "service": "mdi:water-off"
     }
   }
 }

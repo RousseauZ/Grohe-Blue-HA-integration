@@ -1,4 +1,4 @@
-"""The actions grohe_blue.dispense and grohe_blue.stop."""
+"""The action grohe_blue.dispense."""
 
 from __future__ import annotations
 
@@ -9,13 +9,21 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 
-from .bluelink import MAX_AMOUNT_ML, MIN_AMOUNT_ML
-from .const import ATTR_AMOUNT, ATTR_DEVICE_ID, ATTR_WATER_TYPE, DOMAIN, SERVICE_DISPENSE, SERVICE_STOP, WATER_TYPES
+from .const import (
+    ATTR_AMOUNT,
+    ATTR_DEVICE_ID,
+    ATTR_WATER_TYPE,
+    DOMAIN,
+    MAX_AMOUNT_ML,
+    MIN_AMOUNT_ML,
+    SERVICE_DISPENSE,
+    WATER_TYPES,
+)
 from .coordinator import GroheBlueCoordinator
 
-STOP_SCHEMA = probatio.Schema({probatio.Optional(ATTR_DEVICE_ID): cv.string})
-DISPENSE_SCHEMA = STOP_SCHEMA.extend(
+DISPENSE_SCHEMA = probatio.Schema(
     {
+        probatio.Optional(ATTR_DEVICE_ID): cv.string,
         probatio.Required(ATTR_AMOUNT): probatio.All(
             probatio.Coerce(int), probatio.Range(min=MIN_AMOUNT_ML, max=MAX_AMOUNT_ML)
         ),
@@ -26,17 +34,13 @@ DISPENSE_SCHEMA = STOP_SCHEMA.extend(
 
 @callback
 def async_setup_services(hass: HomeAssistant) -> None:
-    """Register the actions."""
+    """Register the action."""
 
     async def dispense(call: ServiceCall) -> None:
         coordinator = _coordinator(hass, call)
         await coordinator.async_dispense(call.data[ATTR_AMOUNT], WATER_TYPES[call.data[ATTR_WATER_TYPE]])
 
-    async def stop(call: ServiceCall) -> None:
-        await _coordinator(hass, call).async_stop()
-
     hass.services.async_register(DOMAIN, SERVICE_DISPENSE, dispense, schema=DISPENSE_SCHEMA)
-    hass.services.async_register(DOMAIN, SERVICE_STOP, stop, schema=STOP_SCHEMA)
 
 
 def _coordinator(hass: HomeAssistant, call: ServiceCall) -> GroheBlueCoordinator:
