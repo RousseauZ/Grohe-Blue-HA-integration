@@ -18,9 +18,10 @@ PARALLEL_UPDATES = 0
 async def async_setup_entry(
     hass: HomeAssistant, entry: GroheBlueConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
-    """Add the buttons of one tap."""
+    """Add the buttons of one tap, unless dispensing is switched off."""
     coordinator = entry.runtime_data
-    async_add_entities([DispenseButton(coordinator, name, water_type) for name, water_type in WATER_TYPES.items()])
+    if coordinator.allow_dispense:
+        async_add_entities([DispenseButton(coordinator, name, water_type) for name, water_type in WATER_TYPES.items()])
 
 
 class DispenseButton(GroheBlueEntity, ButtonEntity):

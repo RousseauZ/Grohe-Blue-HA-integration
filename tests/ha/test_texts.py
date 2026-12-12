@@ -32,7 +32,7 @@ ACTION_ERRORS = {"unknown_device", "choose_device", "no_tap"}
 # What the code passes to the message of an error besides the name of the tap that every error of a tap carries.
 PASSED = {"amount_out_of_range": {"amount", "min", "max"}, "rejected": {"status"}, "cloud_unreachable": {"error"}}
 # The errors that are about the tap itself, and so must say which one.
-NAMING = {"amount_out_of_range", "offline", "rejected", "cloud_error"}
+NAMING = {"dispensing_disabled", "amount_out_of_range", "offline", "rejected", "cloud_error"}
 
 
 def texts(language: str) -> dict[str, Any]:
@@ -79,6 +79,7 @@ def test_every_error_has_a_text_and_a_text_only_uses_what_the_code_passes() -> N
     elsewhere = set(re.findall(r'translation_key="(\w+)"', source("coordinator.py") + source("__init__.py")))
     actions = set(re.findall(r'"(\w+)"', " ".join(re.findall(r"translation_key=(.+)", source("services.py")))))
     assert of_a_tap == {
+        "dispensing_disabled",
         "amount_out_of_range",
         "offline",
         "login_required",

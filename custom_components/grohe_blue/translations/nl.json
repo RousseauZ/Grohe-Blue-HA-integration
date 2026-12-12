@@ -43,12 +43,14 @@
       "init": {
         "title": "Instellingen voor verversen",
         "data": {
+          "allow_dispense": "Tappen vanuit Home Assistant toestaan",
           "scan_interval": "Verversingsinterval (minuten)",
           "request_measurement": "Vraag bij elke update een verse meting aan de kraan"
         },
         "data_description": {
+          "allow_dispense": "Uit: er zijn geen tapknoppen, hoeveelheid of laatste resultaat, de actie wordt geweigerd en Home Assistant stuurt nooit een tapcommando naar de Grohe-cloud. De sensoren blijven.",
           "scan_interval": "Hoe vaak Home Assistant de status van de kraan uit de Grohe-cloud leest. De cloud beperkt het aantal aanvragen, ga dus niet te laag.",
-          "request_measurement": "Houdt de waarden van filter en CO2 actueel, ten koste van één extra aanvraag en een wachttijd van enkele seconden per update."
+          "request_measurement": "Vraagt de kraan bij elke update opnieuw te meten en te melden, zodat de waarden van filter en CO2 actueel blijven: één extra aanvraag en een wachttijd van enkele seconden per update. Uit: Home Assistant leest alleen wat de kraan het laatst meldde."
         }
       }
     }
@@ -116,6 +118,9 @@
     }
   },
   "exceptions": {
+    "dispensing_disabled": {
+      "message": "Tappen staat uit voor {name}. Zet het aan in de opties van de integratie (Instellingen → Apparaten en diensten) om vanuit Home Assistant te tappen."
+    },
     "amount_out_of_range": {
       "message": "{amount} ml valt buiten wat {name} tapt: {min} tot {max} ml."
     },
@@ -168,7 +173,7 @@
   "services": {
     "dispense": {
       "name": "Tappen",
-      "description": "Tapt een hoeveelheid plat, licht bruisend of bruisend water. De Grohe-cloud neemt het commando aan; dat de kraan ook tapt wordt niet bevestigd.",
+      "description": "Tapt een hoeveelheid plat, licht bruisend of bruisend water. De Grohe-cloud neemt het commando aan; dat de kraan ook tapt wordt niet bevestigd. Tappen moet zijn toegestaan in de opties van de integratie.",
       "fields": {
         "device_id": {
           "name": "Kraan",

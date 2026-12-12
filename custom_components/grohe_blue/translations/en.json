@@ -43,12 +43,14 @@
       "init": {
         "title": "Update settings",
         "data": {
+          "allow_dispense": "Allow dispensing from Home Assistant",
           "scan_interval": "Update interval (minutes)",
           "request_measurement": "Ask the tap for a fresh measurement at every update"
         },
         "data_description": {
+          "allow_dispense": "Off: there are no dispense buttons, amount or last result, the action is refused, and Home Assistant never sends a pour command to the Grohe cloud. The sensors stay.",
           "scan_interval": "How often Home Assistant reads the state of the tap from the Grohe cloud. The cloud limits requests, so do not go too low.",
-          "request_measurement": "Keeps the filter and CO2 values current, at the cost of one more request and a wait of a few seconds per update."
+          "request_measurement": "Asks the tap to measure and report again at every update, which keeps the filter and CO2 values current: one more request and a wait of a few seconds per update. Off: Home Assistant only reads what the tap last reported."
         }
       }
     }
@@ -116,6 +118,9 @@
     }
   },
   "exceptions": {
+    "dispensing_disabled": {
+      "message": "Dispensing is switched off for {name}. Switch it on in the options of the integration (Settings → Devices and services) to pour from Home Assistant."
+    },
     "amount_out_of_range": {
       "message": "{amount} ml is outside what {name} pours: {min} to {max} ml."
     },
@@ -168,7 +173,7 @@
   "services": {
     "dispense": {
       "name": "Dispense",
-      "description": "Pours an amount of still, medium or sparkling water. The Grohe cloud takes the command; whether the tap pours is not confirmed.",
+      "description": "Pours an amount of still, medium or sparkling water. The Grohe cloud takes the command; whether the tap pours is not confirmed. Dispensing has to be allowed in the options of the integration.",
       "fields": {
         "device_id": {
           "name": "Tap",

@@ -17,8 +17,9 @@ PARALLEL_UPDATES = 0
 async def async_setup_entry(
     hass: HomeAssistant, entry: GroheBlueConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
-    """Add the amount of one tap."""
-    async_add_entities([AmountNumber(entry.runtime_data)])
+    """Add the amount of one tap, unless dispensing is switched off."""
+    if entry.runtime_data.allow_dispense:
+        async_add_entities([AmountNumber(entry.runtime_data)])
 
 
 class AmountNumber(GroheBlueEntity, RestoreNumber):

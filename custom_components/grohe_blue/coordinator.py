@@ -25,10 +25,13 @@ from .cloud import (
     WaterType,
 )
 from .const import (
+    CONF_ALLOW_DISPENSE,
     CONF_APPLIANCE_ID,
     CONF_REQUEST_MEASUREMENT,
     CONF_SCAN_INTERVAL,
+    DEFAULT_ALLOW_DISPENSE,
     DEFAULT_AMOUNT_ML,
+    DEFAULT_REQUEST_MEASUREMENT,
     DEFAULT_SCAN_INTERVAL_MIN,
     DOMAIN,
     LOGGER,
@@ -75,7 +78,8 @@ class GroheBlueCoordinator(DataUpdateCoordinator[Appliance]):
         )
         self.client = client
         self.appliance_id: str = entry.data[CONF_APPLIANCE_ID]
-        self.request_measurement: bool = bool(entry.options.get(CONF_REQUEST_MEASUREMENT, True))
+        self.request_measurement: bool = bool(entry.options.get(CONF_REQUEST_MEASUREMENT, DEFAULT_REQUEST_MEASUREMENT))
+        self.allow_dispense: bool = bool(entry.options.get(CONF_ALLOW_DISPENSE, DEFAULT_ALLOW_DISPENSE))
         self.amount_ml: int = DEFAULT_AMOUNT_ML
         self.last_result: LastResult | None = None
         self.throttled_updates = 0  # the updates in a row that the cloud held back
@@ -94,7 +98,7 @@ class GroheBlueCoordinator(DataUpdateCoordinator[Appliance]):
         )
 
     async def _async_update_data(self) -> Appliance:
-        """Read the tap's state from the dashboard, after asking it for a fresh measurement.
+        """Read the tap's state from the dashboard, after asking it for a fresh measurement if the option says so.
 
         A cloud that holds the request back is not an error to show: the last values stay, and the next
         update comes later. A login that no longer works starts the reauthentication.
@@ -154,6 +158,10 @@ class GroheBlueCoordinator(DataUpdateCoordinator[Appliance]):
 
     async def async_dispense(self, amount_ml: int, water_type: WaterType) -> None:
         """Pour, or raise an error that says why the cloud did not take the command."""
+        if not self.allow_dispense:
+            # The last line of defence of the option: whatever asks, no pour command leaves Home Assistant, and
+            # nothing is recorded, since no command was made.
+            raise self._error("dispensing_disabled", ServiceValidationError)
         if not MIN_AMOUNT_ML <= amount_ml <= MAX_AMOUNT_ML:
             raise self._error(
                 "amount_out_of_range",

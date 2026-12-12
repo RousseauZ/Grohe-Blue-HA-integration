@@ -71,7 +71,12 @@ if not collect_ignore_glob:
             await shared.close()
 
     @pytest.fixture
-    def entry(hass: HomeAssistant) -> MockConfigEntry:
+    def entry_options() -> dict[str, Any]:
+        """The options of the config entry: none, so the defaults. A module or a test can set its own."""
+        return {}
+
+    @pytest.fixture
+    def entry(hass: HomeAssistant, entry_options: dict[str, Any]) -> MockConfigEntry:
         """Return a config entry for the tap of the stand-in, with the login it stored, added to Home Assistant."""
         config_entry = MockConfigEntry(
             domain=DOMAIN,
@@ -79,6 +84,7 @@ if not collect_ignore_glob:
             unique_id=APPLIANCE_ID,
             version=2,
             data={"email": EMAIL, CONF_REFRESH_TOKEN: SEED, CONF_APPLIANCE_ID: APPLIANCE_ID},
+            options=entry_options,
         )
         config_entry.add_to_hass(hass)
         return config_entry

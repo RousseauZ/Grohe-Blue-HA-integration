@@ -17,8 +17,10 @@ The tap is on Wi-Fi, so the integration now talks to it through the Grohe cloud,
 ### Added
 
 - Log in with the Grohe account. Home Assistant keeps a login token and renews it by itself; the password is not stored.
-- Updates every 15 minutes (1 to 120 minutes in the options). Before each update the tap is asked for a fresh measurement; an option switches that off.
+- Updates every 15 minutes (1 to 120 minutes in the options). An option asks the tap for a fresh measurement before each update. It is off by default, so that Home Assistant reads what the tap last reported and does not make the tap report more often.
 - Sensors for the filter and the CO₂ that are left (in percent) and for the time of the last measurement, and binary sensors for "Online" and "Update available".
+- An option "Allow dispensing from Home Assistant" (on by default), for each tap. Switched off, the three buttons, the amount and the last result are removed, the action is refused, and no pour command is ever sent. Together with the default of no fresh measurement, Home Assistant then sends no command to the Grohe cloud at all, and only reads the levels. The README section "Only read the levels" says what that does and does not keep from Grohe: the tap's own reports are outside the integration.
+- An example in the README of a message when the filter or the CO₂ is nearly used up.
 - A dispense command is not sent to a tap that the cloud reports as offline.
 - A cloud that holds requests back does not make the tap unavailable: the last values stay, and Home Assistant asks less often until the cloud answers again.
 - Diagnostics without the email address, the login token, or the id and serial number of the tap.

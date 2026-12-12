@@ -18,12 +18,21 @@ MODEL: Final = "Blue Home"
 CONF_REFRESH_TOKEN: Final = "refresh_token"
 CONF_APPLIANCE_ID: Final = "appliance_id"
 
-# The options.
+# The options. With dispensing off and no request for a measurement, Home Assistant sends the tap no command at
+# all: it logs in, renews the login and reads the dashboard.
+CONF_ALLOW_DISPENSE: Final = "allow_dispense"
 CONF_SCAN_INTERVAL: Final = "scan_interval"
 CONF_REQUEST_MEASUREMENT: Final = "request_measurement"
+DEFAULT_ALLOW_DISPENSE: Final = True
+DEFAULT_REQUEST_MEASUREMENT: Final = False
 DEFAULT_SCAN_INTERVAL_MIN: Final = 15
 MIN_SCAN_INTERVAL_MIN: Final = 1
 MAX_SCAN_INTERVAL_MIN: Final = 120
+
+# The entities that exist only while dispensing is allowed. Their unique ids are the appliance id and one of these.
+DISPENSING_ENTITY_KEYS: Final = frozenset(
+    {"dispense_still", "dispense_medium", "dispense_sparkling", "amount", "last_result"}
+)
 
 # The amount the buttons pour until it is changed, and what the amount and the action accept. The range is
 # the one of the Bluetooth dial that this project started from; the cloud's own limits are not documented.

@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from fake_cloud import EMAIL, PASSWORD, FakeCloud, sense
@@ -17,6 +18,12 @@ from homeassistant.helpers.update_coordinator import UpdateFailed
 from .conftest import AMOUNT, CO2, FILTER, LAST_RESULT, MEASURED, ONLINE, STILL, poll, state
 
 QUARTER = timedelta(minutes=15)
+
+
+@pytest.fixture
+def entry_options() -> dict[str, Any]:
+    """Most of these tests are about the request for a measurement, which is off by default: switch it on."""
+    return {"request_measurement": True}
 
 
 def endpoints(cloud: FakeCloud) -> list[str]:
@@ -50,7 +57,7 @@ async def test_the_tap_is_polled_every_quarter_of_an_hour(
 
 
 async def test_the_interval_is_an_option(hass: HomeAssistant, entry, cloud: FakeCloud, freezer) -> None:
-    hass.config_entries.async_update_entry(entry, options={"scan_interval": 5})
+    hass.config_entries.async_update_entry(entry, options={"scan_interval": 5, "request_measurement": True})
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     await poll(hass, freezer, 4)

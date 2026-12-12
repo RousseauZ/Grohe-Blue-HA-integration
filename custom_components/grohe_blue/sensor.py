@@ -63,11 +63,12 @@ SENSORS = (
 async def async_setup_entry(
     hass: HomeAssistant, entry: GroheBlueConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
-    """Add the sensors of one tap."""
+    """Add the sensors of one tap. "Last result" only comes with dispensing: nothing else sets it."""
     coordinator = entry.runtime_data
-    async_add_entities(
-        [ApplianceSensor(coordinator, description) for description in SENSORS] + [LastResultSensor(coordinator)]
-    )
+    sensors: list[SensorEntity] = [ApplianceSensor(coordinator, description) for description in SENSORS]
+    if coordinator.allow_dispense:
+        sensors.append(LastResultSensor(coordinator))
+    async_add_entities(sensors)
 
 
 class ApplianceSensor(GroheBlueEntity, SensorEntity):

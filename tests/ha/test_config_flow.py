@@ -199,21 +199,25 @@ async def test_logging_in_again_when_the_cloud_is_busy(hass: HomeAssistant, entr
 async def test_the_options(hass: HomeAssistant, setup, cloud: FakeCloud) -> None:
     entry = await setup()
     coordinator = entry.runtime_data
-    assert coordinator.update_interval.total_seconds() == 15 * 60 and coordinator.request_measurement
+    # By default Home Assistant may pour, and it does not ask the tap for a measurement.
+    assert coordinator.update_interval.total_seconds() == 15 * 60
+    assert coordinator.allow_dispense and not coordinator.request_measurement
     flow = await hass.config_entries.options.async_init(entry.entry_id)
     assert flow["type"] is FlowResultType.FORM and flow["step_id"] == "init"
     assert flow["data_schema"].schema["scan_interval"].config["min"] == 1
     result = await hass.config_entries.options.async_configure(
-        flow["flow_id"], {"scan_interval": 5, "request_measurement": False}
+        flow["flow_id"], {"allow_dispense": False, "scan_interval": 5, "request_measurement": True}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
-    assert entry.options == {"scan_interval": 5, "request_measurement": False}
+    assert entry.options == {"allow_dispense": False, "scan_interval": 5, "request_measurement": True}
     assert entry.state is ConfigEntryState.LOADED and entry.runtime_data is not coordinator  # reloaded
-    assert entry.runtime_data.update_interval.total_seconds() == 5 * 60 and not entry.runtime_data.request_measurement
+    reloaded = entry.runtime_data
+    assert reloaded.update_interval.total_seconds() == 5 * 60 and reloaded.request_measurement
+    assert not reloaded.allow_dispense
     # The form shows what is set now.
     flow = await hass.config_entries.options.async_init(entry.entry_id)
-    assert suggested(flow) == {"scan_interval": 5, "request_measurement": False}
+    assert suggested(flow) == {"allow_dispense": False, "scan_interval": 5, "request_measurement": True}
 
 
 async def test_the_options_are_checked(hass: HomeAssistant, setup) -> None:

@@ -37,10 +37,13 @@ from .cloud import (
     async_login,
 )
 from .const import (
+    CONF_ALLOW_DISPENSE,
     CONF_APPLIANCE_ID,
     CONF_REFRESH_TOKEN,
     CONF_REQUEST_MEASUREMENT,
     CONF_SCAN_INTERVAL,
+    DEFAULT_ALLOW_DISPENSE,
+    DEFAULT_REQUEST_MEASUREMENT,
     DEFAULT_SCAN_INTERVAL_MIN,
     DOMAIN,
     LOGGER,
@@ -61,6 +64,7 @@ LOGIN_SCHEMA = probatio.Schema(
 )
 OPTIONS_SCHEMA = probatio.Schema(
     {
+        probatio.Required(CONF_ALLOW_DISPENSE, default=DEFAULT_ALLOW_DISPENSE): BooleanSelector(),
         probatio.Required(CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL_MIN): NumberSelector(
             NumberSelectorConfig(
                 min=MIN_SCAN_INTERVAL_MIN,
@@ -70,7 +74,7 @@ OPTIONS_SCHEMA = probatio.Schema(
                 mode=NumberSelectorMode.BOX,
             )
         ),
-        probatio.Required(CONF_REQUEST_MEASUREMENT, default=True): BooleanSelector(),
+        probatio.Required(CONF_REQUEST_MEASUREMENT, default=DEFAULT_REQUEST_MEASUREMENT): BooleanSelector(),
     }
 )
 CONF_APPLIANCE = "appliance"
@@ -219,13 +223,17 @@ def _label(appliance: Appliance) -> str:
 
 
 class GroheBlueOptionsFlow(OptionsFlowWithReload):
-    """The options: how often to poll, and whether to ask the tap for a fresh measurement. A change reloads the entry."""
+    """The options: whether Home Assistant may pour, how often to poll, and whether to ask the tap for a measurement.
+
+    A change reloads the entry.
+    """
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Change the options."""
         if user_input is not None:
             return self.async_create_entry(
                 data={
+                    CONF_ALLOW_DISPENSE: bool(user_input[CONF_ALLOW_DISPENSE]),
                     CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
                     CONF_REQUEST_MEASUREMENT: bool(user_input[CONF_REQUEST_MEASUREMENT]),
                 }
