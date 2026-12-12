@@ -1,12 +1,47 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
-<rect width="256" height="256" rx="58" fill="#0B4A72"/>
-<g transform="translate(-12 -6)">
-<path d="M98 210V114a43 43 0 0 1 86 0v12" fill="none" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M98 150 70 136" fill="none" stroke="#FFFFFF" stroke-width="12" stroke-linecap="round"/>
-<rect x="70" y="204" width="56" height="16" rx="8" fill="#FFFFFF"/>
-<path d="M184 146c0 0-17 22-17 34a17 17 0 0 0 34 0c0-12-17-34-17-34z" fill="#7DD3FC"/>
-<circle cx="214" cy="156" r="6" fill="none" stroke="#7DD3FC" stroke-width="5"/>
-<circle cx="222" cy="184" r="4" fill="none" stroke="#7DD3FC" stroke-width="4"/>
-<circle cx="150" cy="168" r="4" fill="none" stroke="#7DD3FC" stroke-width="4"/>
-</g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Grohe Blue Home mark">
+  <!-- Grohe Blue Home mark: original pictogram of a slim gooseneck faucet, a droplet leaving the spout and rising bubbles.
+       Independent project, not affiliated with Grohe. 256 x 256 master, transparent outside the rounded tile.
+       Palette: navy-900 #0B2A40, navy-700 #0B4A72, blue-600 #0F6A9A, sky-300 #7DD3FC, sky-100 #DAE7F2. -->
+  <defs>
+    <linearGradient id="gbl-tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0D5686"/><stop offset=".5" stop-color="#0B4A72"/><stop offset="1" stop-color="#093A5C"/></linearGradient>
+    <radialGradient id="gbl-glow" cx="0.16" cy="0.0" r="0.55"><stop offset="0" stop-color="#7DD3FC" stop-opacity="0.2"/><stop offset="1" stop-color="#7DD3FC" stop-opacity="0"/></radialGradient>
+    <linearGradient id="gbl-rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.3"/><stop offset="0.28" stop-color="#FFFFFF" stop-opacity="0.08"/><stop offset="0.6" stop-color="#FFFFFF" stop-opacity="0.02"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
+    <linearGradient id="gbl-metal" gradientUnits="userSpaceOnUse" x1="50" y1="40" x2="200" y2="220"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#DAE7F2"/></linearGradient>
+    <linearGradient id="gbl-drop" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="#C4EEFF"/><stop offset=".45" stop-color="#7DD3FC"/><stop offset="1" stop-color="#4FB8EE"/></linearGradient>
+    <radialGradient id="gbl-bead" cx=".34" cy=".3" r=".78"><stop offset="0" stop-color="#F4FCFF"/><stop offset=".3" stop-color="#C4EEFF"/><stop offset=".62" stop-color="#7DD3FC"/><stop offset="1" stop-color="#4FB8EE"/></radialGradient>
+    <radialGradient id="gbl-dglow"><stop offset="0" stop-color="#7DD3FC" stop-opacity=".28"/><stop offset="1" stop-color="#7DD3FC" stop-opacity="0"/></radialGradient>
+    <clipPath id="gbl-nozzle"><rect x="142" y="116" width="28" height="28" rx="9"/></clipPath>
+  </defs>
+  <!-- Tile: vertical gradient, soft sheen, light catch along the top edge -->
+  <rect width="256" height="256" rx="58" fill="url(#gbl-tile)"/>
+  <rect width="256" height="256" rx="58" fill="url(#gbl-glow)"/>
+  <rect x="2" y="2" width="252" height="252" rx="56" fill="none" stroke="url(#gbl-rim)" stroke-width="4"/>
+  <g transform="translate(131 125) scale(1.08) translate(-142.5 -130.5)">
+    <!-- Faucet: soft drop shadow, then the faucet itself -->
+    <g transform="translate(2 6)" opacity="0.58">
+      <path d="M80 198V90A38 38 0 0 1 156 90V124" fill="none" stroke="#0B2A40" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="142" y="116" width="28" height="28" rx="9" fill="#0B2A40"/>
+      <rect x="52" y="198" width="56" height="14" rx="7" fill="#0B2A40"/>
+      <rect x="68" y="188" width="24" height="16" rx="5" fill="#0B2A40"/>
+      <path d="M80 158L59 147" fill="none" stroke="#0B2A40" stroke-width="14" stroke-linecap="round"/>
+    </g>
+    <path d="M80 198V90A38 38 0 0 1 156 90V124" fill="none" stroke="url(#gbl-metal)" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="142" y="116" width="28" height="28" rx="9" fill="url(#gbl-metal)"/>
+    <rect x="52" y="198" width="56" height="14" rx="7" fill="url(#gbl-metal)"/>
+    <rect x="68" y="188" width="24" height="16" rx="5" fill="url(#gbl-metal)"/>
+    <path d="M80 158L59 147" fill="none" stroke="url(#gbl-metal)" stroke-width="14" stroke-linecap="round"/>
+    <!-- Blue lip of the nozzle -->
+    <rect x="142" y="136" width="28" height="8" fill="#7DD3FC" clip-path="url(#gbl-nozzle)"/>
+    <!-- Droplet leaving the spout: glow, a gloss on the left and a small glint lower right -->
+    <circle cx="156" cy="191" r="37.8" fill="url(#gbl-dglow)"/>
+    <path d="M156 156C165.45 170.7 177 181.2 177 191A21 21 0 0 1 135 191C135 181.2 146.55 170.7 156 156Z" fill="url(#gbl-drop)"/>
+    <ellipse cx="146.55" cy="192.05" rx="4.2" ry="8.82" transform="rotate(14 146.55 192.05)" fill="#FFFFFF" fill-opacity=".85"/>
+    <circle cx="165.2" cy="200.5" r="2.2" fill="#FFFFFF" fill-opacity=".55"/>
+    <!-- Rising bubbles, growing as they climb -->
+    <circle cx="203" cy="206" r="9" fill="url(#gbl-bead)"/>
+    <circle cx="221" cy="172" r="12" fill="url(#gbl-bead)"/>
+    <circle cx="216.44" cy="167.2" r="2.6" fill="#FFFFFF" fill-opacity=".95"/>
+    <circle cx="204" cy="132" r="16" fill="url(#gbl-bead)"/>
+    <circle cx="197.92" cy="125.6" r="2.6" fill="#FFFFFF" fill-opacity=".95"/>
+  </g>
 </svg>
