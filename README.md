@@ -62,7 +62,7 @@ The texts in Home Assistant (entities, forms, actions and error messages) are in
 
 1. **Logging in.** You log in once with your Grohe account, as in the Grohe app. Home Assistant swaps the password for a login token at the Grohe login server and keeps the token. The password is **not stored**.
 2. **Reading the tap.** Every 15 minutes Home Assistant reads the state of the tap from the cloud: online or not, filter, CO₂, the time of the measurement and the firmware update. The cloud holds what the tap last reported. If you switch on "Ask the tap for a fresh measurement" (off by default), Home Assistant first asks the tap to measure and report, and waits ten seconds.
-3. **Pouring.** When you press a button or call the action, Home Assistant sends the command to the Grohe cloud, and the cloud passes it to the tap. The cloud says whether it **took** the command. It does not say whether the tap poured, so "accepted" is the best answer that exists. If you switch dispensing off, Home Assistant never sends a pour command.
+3. **Pouring.** When you press a button or call the action, Home Assistant sends the command to the Grohe cloud, and the cloud passes it to the tap. The cloud says whether it **took** the command. It does not say whether the tap poured, so "accepted" is the best answer that exists. If you switch dispensing off, Home Assistant sends no pour command any more.
 
 Over Wi-Fi the tap talks only to the Grohe cloud. There is no known way to reach it on the local network, so this integration needs the internet, and the tap needs it too.
 
@@ -113,13 +113,14 @@ entities:
   - sensor.kitchen_tap_remaining_co2
 ```
 
-The entity ids start with the name that the tap has in the Grohe app ("Kitchen tap" here).
+The entity ids start with the name that the tap has in the Grohe app ("Kitchen tap" here). The rest of the id follows the language that Home Assistant had when the entities were first created: in Dutch, for example, the filter is `sensor.kitchen_tap_resterend_filter` and the CO₂ is `sensor.kitchen_tap_resterende_co2`. If a card or an automation does not find an entity, copy its id from Settings → Devices & services → Entities.
 
 A message when the filter or the CO₂ is nearly used up (10 percent is only an example: choose what leaves you the time to order a new one):
 
 ```yaml
 automation:
   - alias: "The kitchen tap needs a new filter or a new CO₂ cylinder"
+    mode: queued   # so that a low filter and a low CO₂ at the same update are both announced
     triggers:
       - trigger: numeric_state
         entity_id: sensor.kitchen_tap_remaining_filter
@@ -159,14 +160,16 @@ automation:
 
 ## Only read the levels
 
-You may want the filter and the CO₂ in Home Assistant, to know when to replace them, and nothing more: no pouring from Home Assistant, and as little traffic to the Grohe cloud as possible. Two options (Configure, see above) make that so:
+You may want the filter and the CO₂ in Home Assistant, to know when to replace them, and nothing more: no pouring from Home Assistant, and no commands to the Grohe cloud. Two options (Configure, see above) make that so:
 
 | Option | Set it to | What changes |
 |---|---|---|
 | Allow dispensing from Home Assistant | off | The three buttons, **Amount** and **Last result** are removed, and the action `grohe_blue.dispense` is refused. Home Assistant sends no pour command, whatever an automation asks for |
 | Ask the tap for a fresh measurement at every update | off (the default) | Home Assistant does not ask the tap to measure. It reads what the tap last reported |
 
-With both off, Home Assistant sends **no command** to the Grohe cloud. It logs in once, renews the login token when that is needed, and reads the state of the tap at every update. Five entities are left on the device of the tap: **Remaining filter**, **Remaining CO₂**, **Last measurement**, **Online** and **Update available**. The options belong to one tap, so another tap can keep its buttons.
+With both off, Home Assistant sends **no command** to the Grohe cloud. It logs in once, renews the login token when that is needed, and reads the state of the tap at every update. A pour that had already left when you saved the option cannot be called back, but nothing is sent after that. Five entities are left on the device of the tap: **Remaining filter**, **Remaining CO₂**, **Last measurement**, **Online** and **Update available**. The options belong to one tap, so another tap can keep its buttons.
+
+Reading is all that is left, and the update interval (1 to 120 minutes) sets how often: about 96 reads a day at the default of 15 minutes, about 12 at 120 minutes. Levels that last for weeks do not need more.
 
 A dashboard card for it:
 
@@ -179,7 +182,7 @@ entities:
   - sensor.kitchen_tap_last_measurement
 ```
 
-The message about a filter or CO₂ that is nearly used up (see [Using it](#using-it)) works as it is.
+The message about a filter or CO₂ that is nearly used up (see [Using it](#using-it)) works as it is, with the entity ids of your language.
 
 **How old are the levels?** The cloud holds what the tap last reported, and **Last measurement** shows when that was. A filter and a CO₂ cylinder last for weeks or more, so levels that are some hours old are good enough for a message that says "order a new one". If you want them current at every update, switch on the fresh measurement, knowing that the tap then reports to Grohe at every update.
 

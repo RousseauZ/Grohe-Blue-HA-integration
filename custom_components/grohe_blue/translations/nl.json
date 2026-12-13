@@ -41,7 +41,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Instellingen voor verversen",
+        "title": "Opties",
         "data": {
           "allow_dispense": "Tappen vanuit Home Assistant toestaan",
           "scan_interval": "Verversingsinterval (minuten)",

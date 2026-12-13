@@ -79,10 +79,18 @@ class GroheBlueCoordinator(DataUpdateCoordinator[Appliance]):
         self.client = client
         self.appliance_id: str = entry.data[CONF_APPLIANCE_ID]
         self.request_measurement: bool = bool(entry.options.get(CONF_REQUEST_MEASUREMENT, DEFAULT_REQUEST_MEASUREMENT))
-        self.allow_dispense: bool = bool(entry.options.get(CONF_ALLOW_DISPENSE, DEFAULT_ALLOW_DISPENSE))
         self.amount_ml: int = DEFAULT_AMOUNT_ML
         self.last_result: LastResult | None = None
         self.throttled_updates = 0  # the updates in a row that the cloud held back
+
+    @property
+    def allow_dispense(self) -> bool:
+        """Say whether pouring from Home Assistant is allowed.
+
+        The option is read every time, not once at the setup, so that a change counts the moment it is saved: also for
+        a pour of this coordinator that is still waiting for its turn when the entry is reloaded.
+        """
+        return bool(self.config_entry.options.get(CONF_ALLOW_DISPENSE, DEFAULT_ALLOW_DISPENSE))
 
     @property
     def device_info(self) -> DeviceInfo:
@@ -158,10 +166,7 @@ class GroheBlueCoordinator(DataUpdateCoordinator[Appliance]):
 
     async def async_dispense(self, amount_ml: int, water_type: WaterType) -> None:
         """Pour, or raise an error that says why the cloud did not take the command."""
-        if not self.allow_dispense:
-            # The last line of defence of the option: whatever asks, no pour command leaves Home Assistant, and
-            # nothing is recorded, since no command was made.
-            raise self._error("dispensing_disabled", ServiceValidationError)
+        self._check_dispensing_allowed()
         if not MIN_AMOUNT_ML <= amount_ml <= MAX_AMOUNT_ML:
             raise self._error(
                 "amount_out_of_range",
@@ -179,7 +184,11 @@ class GroheBlueCoordinator(DataUpdateCoordinator[Appliance]):
             raise self._error("offline")
         LOGGER.info("%s: dispensing %d ml %s", self.config_entry.title, amount_ml, name)
         try:
-            status = await self.client.async_dispense(appliance, amount_ml, water_type)
+            # The pour may have to wait for a command that is on its way. The check is made again when its turn comes,
+            # because the option may have been switched off in the meantime.
+            status = await self.client.async_dispense(
+                appliance, amount_ml, water_type, precondition=self._check_dispensing_allowed
+            )
         except CloudAuthError as err:
             self._record("login_required", amount_ml, name)
             self.config_entry.async_start_reauth(self.hass)
@@ -197,6 +206,14 @@ class GroheBlueCoordinator(DataUpdateCoordinator[Appliance]):
             self._record("rejected", amount_ml, name)
             raise self._error("cloud_error") from err
         self._record("accepted", amount_ml, name, status)
+
+    def _check_dispensing_allowed(self) -> None:
+        """Raise unless pouring is allowed: the last line of defence of the option.
+
+        Whatever asks, no pour command leaves Home Assistant, and nothing is recorded, since no command was made.
+        """
+        if not self.allow_dispense:
+            raise self._error("dispensing_disabled", ServiceValidationError)
 
     def _record(self, result: str, amount_ml: int, water_type: str, status_code: int | None = None) -> None:
         self.last_result = LastResult(result, dt_util.utcnow(), amount_ml, water_type, status_code)

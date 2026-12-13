@@ -421,6 +421,48 @@ async def test_a_cancelled_command_releases_the_next(tmp_path: Path) -> None:
             await first
 
 
+async def test_a_precondition_that_raises_stops_the_command_and_gives_the_next_its_turn(tmp_path: Path) -> None:
+    async with connected(tmp_path) as (cloud, client, _):
+        found = await appliance(client)
+
+        def refuse() -> None:
+            raise RuntimeError("not now")
+
+        with pytest.raises(RuntimeError, match="not now"):
+            await client.async_dispense(found, 100, WaterType.STILL, precondition=refuse)
+        assert cloud.count("command") == 0  # nothing was sent for it
+        await client.async_dispense(found, 200, WaterType.STILL)  # and the turn was given up
+        assert [body["command"]["tap_amount"] for body in cloud.commands()] == [200]
+
+
+async def test_the_precondition_is_checked_when_the_turn_comes(tmp_path: Path) -> None:
+    async with connected(tmp_path) as (cloud, client, _):
+        found = await appliance(client)
+        cloud.command_gate = asyncio.Event()
+        checked: list[int] = []
+        allowed = True
+
+        def check() -> None:
+            checked.append(1)
+            if not allowed:
+                raise RuntimeError("no longer allowed")
+
+        first = asyncio.create_task(client.async_dispense(found, 100, WaterType.STILL, precondition=check))
+        await asyncio.wait_for(cloud.command_arrived.wait(), 10)  # the first is in the cloud and holds the turn
+        second = asyncio.create_task(client.async_dispense(found, 200, WaterType.STILL, precondition=check))
+        measurement = asyncio.create_task(client.async_request_measurement(found))  # has no precondition
+        await asyncio.sleep(0.05)  # both are waiting for their turn now
+        assert len(checked) == 1  # so nothing was checked for them yet
+        allowed = False  # the situation changes while they wait
+        cloud.command_gate.set()
+        assert await first == 201
+        with pytest.raises(RuntimeError, match="no longer allowed"):
+            await second
+        assert await measurement == 201  # the one behind a stopped command still gets its turn
+        assert [body["command"]["tap_amount"] for body in cloud.commands()] == [100]
+        assert cloud.count("command") == 2  # the pour and the measurement request
+
+
 async def test_ids_in_the_path_are_quoted(tmp_path: Path) -> None:
     async with connected(tmp_path) as (cloud, client, _):
         odd = Appliance("a/b?c", "l/../x", "r#1", 104, "Odd")

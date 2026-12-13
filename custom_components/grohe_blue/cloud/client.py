@@ -82,16 +82,35 @@ class GroheClient:
                 return appliance
         raise ApplianceNotFoundError("the dashboard of the account does not list the appliance")
 
-    async def async_dispense(self, appliance: Appliance, amount_ml: int, water_type: WaterType) -> int:
-        """Ask the appliance to pour ``amount_ml`` millilitres of water; return the HTTP status that took the command."""
-        return await self.async_command(appliance, {"tap_type": int(water_type), "tap_amount": int(amount_ml)})
+    async def async_dispense(
+        self,
+        appliance: Appliance,
+        amount_ml: int,
+        water_type: WaterType,
+        *,
+        precondition: Callable[[], None] | None = None,
+    ) -> int:
+        """Ask the appliance to pour ``amount_ml`` millilitres of water; return the HTTP status that took the command.
+
+        ``precondition`` is explained at ``async_command``.
+        """
+        return await self.async_command(
+            appliance, {"tap_type": int(water_type), "tap_amount": int(amount_ml)}, precondition=precondition
+        )
 
     async def async_request_measurement(self, appliance: Appliance) -> int:
         """Ask the appliance for a fresh measurement; it shows in the dashboard a few seconds later."""
         return await self.async_command(appliance, {"get_current_measurement": True})
 
-    async def async_command(self, appliance: Appliance, command: Mapping[str, Any]) -> int:
-        """Send one command and return the HTTP status that took it; a command waits for the one before it."""
+    async def async_command(
+        self, appliance: Appliance, command: Mapping[str, Any], *, precondition: Callable[[], None] | None = None
+    ) -> int:
+        """Send one command and return the HTTP status that took it; a command waits for the one before it.
+
+        ``precondition`` is called when it is the command's turn, right before the request is sent, and may raise to
+        stop the command: nothing is sent then, and the next command gets its turn. A check made before the wait
+        is not enough, because what it checked may have changed while the command waited.
+        """
         path = "/".join(
             (
                 "locations",
@@ -104,6 +123,8 @@ class GroheClient:
             )
         )
         async with self._command_lock:
+            if precondition is not None:
+                precondition()
             response = await self._async_call(
                 "POST", f"{API_URL}/{path}", "the command", json={"type": appliance.type, "command": dict(command)}
             )

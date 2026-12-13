@@ -41,7 +41,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Update settings",
+        "title": "Options",
         "data": {
           "allow_dispense": "Allow dispensing from Home Assistant",
           "scan_interval": "Update interval (minutes)",

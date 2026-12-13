@@ -157,6 +157,8 @@ class FakeCloud:
         self.token_location = f"ondus://{HOST}/v3/iot/oidc/token?code=c"  # where the login sends the person after it
         self.invalid_token: Failure = Failure(status=401)  # what a request with a token that does not work gets
         self.command_delay = 0.0
+        self.command_gate: asyncio.Event | None = None  # a command waits in the cloud until the gate is set
+        self.command_arrived = asyncio.Event()  # set when a command reaches the gate
         self.running_commands = 0
         self.max_running_commands = 0
         self.measure_on_request = True  # a get_current_measurement command makes the tap report a measurement
@@ -227,7 +229,13 @@ class FakeCloud:
         app.router.add_post("/v3/iot/oidc/refresh", self._refresh)
         app.router.add_get("/v3/iot/dashboard", self._dashboard)
         app.router.add_post("/v3/iot/locations/{location}/rooms/{room}/appliances/{appliance}/command", self._command)
+        app.router.add_route("*", "/{tail:.*}", self._unrouted)  # last: only what no endpoint above serves
         return app
+
+    async def _unrouted(self, request: web.Request) -> web.StreamResponse:
+        """Record a request to a path that no endpoint serves, so that a test can see that it was made."""
+        self.requests.append(Seen("unrouted", request.method, request.path, None, request.headers.get("Authorization")))
+        return web.Response(status=404)
 
     async def _enter(self, endpoint: str, request: web.Request) -> web.StreamResponse | None:
         """Log the request, and answer it with the failure that was asked for, if any."""
@@ -355,6 +363,9 @@ class FakeCloud:
         self.running_commands += 1
         self.max_running_commands = max(self.max_running_commands, self.running_commands)
         try:
+            if self.command_gate is not None:
+                self.command_arrived.set()
+                await self.command_gate.wait()
             if self.command_delay:
                 try:
                     await asyncio.wait_for(self.release.wait(), self.command_delay)
@@ -388,6 +399,8 @@ async def serve(directory: Path, cloud: FakeCloud | None = None) -> AsyncIterato
         yield cloud
     finally:
         cloud.release.set()
+        if cloud.command_gate is not None:
+            cloud.command_gate.set()  # let a command that waits for it go, so that the stand-in can stop
         for connector in cloud._connectors:
             await connector.close()
         await runner.cleanup()

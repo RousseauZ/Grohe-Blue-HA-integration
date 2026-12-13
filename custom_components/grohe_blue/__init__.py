@@ -42,10 +42,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: GroheBlueConfigEntry) ->
         async_get_clientsession(hass), refresh_token, on_tokens=partial(_store_tokens, hass, entry)
     )
     coordinator = GroheBlueCoordinator(hass, entry, client)
+    if not coordinator.allow_dispense:
+        # Before the first read: while the cloud cannot be reached the setup is retried, and the entities of
+        # dispensing must not wait as unavailable ones until it can.
+        _remove_dispensing_entities(hass, entry, coordinator.appliance_id)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
-    if not coordinator.allow_dispense:
-        _remove_dispensing_entities(hass, entry, coordinator.appliance_id)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
 
